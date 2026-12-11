@@ -40,7 +40,11 @@ h2{font-size:30px}
 .card.own{opacity:.55;cursor:default}
 .card.poor .price{color:#d9483b}
 .tag{display:inline-block;font-size:12px;font-weight:800;padding:1px 7px;border-radius:9px;color:#fff;margin-top:3px}
-.speed{background:#3c8dd6}.quality{background:#3aa55a}.waste{background:#c9862b}
+.speed{background:#3c8dd6}.quality{background:#3aa55a}.waste{background:#c9862b}.dust{background:#8a7a6a}.auto{background:#8e44ad}.safety{background:#d9483b}.tag.new{background:#f2b632;color:#3b2a1e;margin-left:4px}
+.card.small{width:124px;padding:6px}.card.small canvas{width:108px;height:62px}.card.small b{font-size:14px}.card.small small{font-size:12px;min-height:30px}
+.card .price.skill{font:800 12px/1.2 Nunito,sans-serif;color:#8e44ad;margin-top:3px}.card.own .price.skill{color:#7a5a3a}
+h3.shelf{font:20px "Lilita One",sans-serif;font-weight:400;text-align:left;margin:10px 0 0;border-bottom:2px solid #e2c48e;color:#6b4a2f}
+.shelfCards{justify-content:flex-start;margin:6px 0}
 .row{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:10px}
 button.big{font:22px "Lilita One",sans-serif;background:#d9483b;color:#fff;border:0;border-radius:12px;padding:10px 22px;cursor:pointer;box-shadow:0 4px 0 #8e2a20}
 button.big:focus-visible{outline:3px solid #f2c46b}
@@ -55,16 +59,16 @@ button.big:focus-visible{outline:3px solid #f2c46b}
 <body>
 <div id="wrap"><div id="stage">
   <canvas id="cv" width="960" height="540"></canvas>
-  <div class="ov" id="ovFast"><div class="panel" style="text-align:center"><h2>Pick a fastener</h2><div class="cards" id="fastCards"></div><div class="dim" id="fastNote">Press 1 to 4</div></div></div>
+  <div class="ov" id="ovFast"><div class="panel" style="text-align:center"><h2>Pick a fastener</h2><div class="dim" style="margin-top:-4px">Long enough to grab the board below. Hard wood can split.</div><div class="cards" id="fastCards"></div><div class="dim" id="fastNote">Press 1 to 4</div></div></div>
   <div class="ov" id="ovSum"><div class="panel" style="text-align:center;min-width:420px" id="sumBody"></div></div>
-  <div class="ov" id="ovShop"><div class="panel" style="text-align:center" id="shopBody"></div></div>
+  <div class="ov" id="ovShop"><div class="panel" style="text-align:center;width:860px" id="shopBody"></div></div>
 </div></div>
 <script src="js/iso.js?v=4"></script>
-<script src="js/art.js?v=4"></script>
+<script src="js/art.js?v=5"></script>
 <script src="js/fx.js?v=1"></script>
-<script src="js/closeup.js?v=1"></script>
-<script src="js/board.js?v=2"></script>
-<script src="js/ui.js?v=3"></script>
-<script src="js/game.js?v=4"></script>
+<script src="js/closeup.js?v=2"></script>
+<script src="js/board.js?v=3"></script>
+<script src="js/ui.js?v=4"></script>
+<script src="js/game.js?v=5"></script>
 </body>
 </html>

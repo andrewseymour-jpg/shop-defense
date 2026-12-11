@@ -8,56 +8,95 @@
   const ST = {
     rack: { x: 0, y: 1, w: 1, d: 3, top: 0, label: "Lumber" },
     scrap: { x: 0, y: 5, w: 1, d: 1, top: 30, label: "Scrap" },
-    glasses: { x: 0, y: 7, w: 1, d: 1, top: 46, label: "Glasses" },
-    jointer: { x: 2, y: 0, w: 2, d: 1, top: 40, code: "J", label: "Jointer" },
-    planer: { x: 5, y: 0, w: 2, d: 1, top: 40, code: "P", label: "Planer" },
-    tablesaw: { x: 2.5, y: 4, w: 2, d: 2, top: 36, code: "R", label: "Table saw" },
+    safety: { x: 0, y: 6.6, w: 1, d: 1, top: 50, label: "Safety gear" },
+    dry: { x: 0, y: 8.3, w: 1, d: 1.4, top: 56, label: "Drying rack", own: "dry" },
+    jointer: { x: 2, y: 0, w: 2, d: 1, top: 40, code: "J" },
+    planer: { x: 5, y: 0, w: 2, d: 1, top: 40, code: "P" },
+    dust: { x: 8.3, y: 0, w: 1, d: 1, top: 40, label: "Dust" },
+    rip: { x: 2.5, y: 4, w: 2, d: 2, top: 36, code: "R" },
     layout: { x: 6, y: 3.5, w: 2, d: 1, top: 36, code: "L", label: "Layout" },
-    mitre: { x: 6, y: 6, w: 2, d: 1, top: 36, code: "C", label: "Mitre saw" },
+    cross: { x: 6, y: 6, w: 2, d: 1, top: 36, code: "C" },
     assembly: { x: 5, y: 8, w: 2, d: 2, top: 32, label: "Assembly" }
   };
-  const PROC = ["jointer", "planer", "tablesaw", "layout", "mitre"];
+  const PROC = ["jointer", "planer", "rip", "layout", "cross"];
   const GAP_ORDER = [2, 0, 4, 1, 3];
   const TOWERS = [{ x: 7.3, y: 1.3 }, { x: 7.5, y: 7.3 }];
-  const ORDER = ["J", "P", "R", "L", "C"];
-  const CODE_ST = { J: "jointer", P: "planer", R: "tablesaw", L: "layout", C: "mitre" };
+  const CODE_ST = { J: "jointer", P: "planer", R: "rip", L: "layout", C: "cross" };
 
   // ---------- State ----------
   const G = SD.G = {
-    round: 1, coins: 0, upgrades: [], seen: {}, best: 0, guide: true,
+    round: 1, coins: 0, upgrades: [], seen: {}, best: 0, guide: true, mastery: { J: 0, P: 0, R: 0, L: 0, A: 0 },
     has(id) { return this.upgrades.includes(id); }
   };
   function freshSlots() { return [0, 1, 2, 3, 4].map(i => ({ i, gap: false, layers: [], post: null })); }
-  let slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [];
-  let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null;
+  let slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [];
+  let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
   let player, stations, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
   let layoutGame = null, keys = {}, bg = null, placeQ = [], placeT = 0, firstBoard = true, roundStartCoins = 0;
 
   function load() {
-    try { const s = JSON.parse(localStorage.getItem("sd_save_v1") || "null"); if (s) Object.assign(G, { round: s.round, coins: s.coins, upgrades: s.upgrades || [], seen: s.seen || {}, best: s.best || 0 }); return !!s; } catch (e) { return false; }
+    try {
+      const s = JSON.parse(localStorage.getItem("sd_save_v1") || "null");
+      if (s) Object.assign(G, { round: s.round, coins: s.coins, upgrades: s.upgrades || [], seen: s.seen || {}, best: s.best || 0, mastery: Object.assign({ J: 0, P: 0, R: 0, L: 0, A: 0 }, s.mastery) });
+      return !!s;
+    } catch (e) { return false; }
   }
   function save(done) {
-    try { localStorage.setItem("sd_save_v1", JSON.stringify({ round: done, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best })); } catch (e) { }
+    try { localStorage.setItem("sd_save_v1", JSON.stringify({ round: done, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best, mastery: G.mastery })); } catch (e) { }
   }
 
-  function variant(name) {
-    if (name === "jointer") return G.has("j8") ? "j8" : G.has("j6") ? "j6" : "hand";
-    if (name === "planer") return G.has("fplaner") ? "floor" : G.has("helical") ? "helical" : G.has("bplaner") ? "bench" : "hand";
-    if (name === "assembly") return G.has("brad") ? "brad" : G.has("drill") ? "drill" : "hand";
-    return "";
+  // ---------- Tools: what is at each station right now ----------
+  // kind: hand = you work it; held = power tool you hold; fed = you feed it (table saw); machine = runs by itself
+  function tool(k) {
+    const h = id => G.has(id);
+    if (k === "jointer") return h("j8") ? { v: "j8", name: "8 in. jointer", kind: "machine", t: 1.1, loud: true }
+      : h("j6") ? { v: "j6", name: "6 in. jointer", kind: "machine", t: 1.8, loud: true } : { v: "hand", name: "Jack plane", kind: "hand", t: 2.6 };
+    if (k === "planer") {
+      if (!h("bplaner")) return { v: "hand", name: "Smoothing plane", kind: "hand", t: 3.2 };
+      const fl = h("fplaner");
+      return { v: (fl ? "floor" : "bench") + (h("helical") ? "H" : "") + (h("infeed") ? "Q" : ""), name: fl ? "Floor planer" : "Planer", kind: "machine", t: fl ? 1.1 : 2, loud: true, helical: h("helical"), infeed: h("infeed") };
+    }
+    if (k === "rip") return h("tablesaw") ? { v: "tablesaw" + (h("riving") ? "g" : "") + (h("feeder") ? "f" : ""), name: "Table saw", kind: h("feeder") ? "machine" : "fed", t: 1.2, loud: true, saw: true }
+      : h("circ") ? { v: "circ", name: "Circular saw", kind: "held", t: 1.8, saw: true } : { v: "hand", name: "Rip saw", kind: "hand", t: 3, saw: true };
+    if (k === "cross") return h("mitre") ? { v: "mitre" + (h("stop") ? "S" : ""), name: "Mitre saw", kind: "machine", t: 0.8, saw: true, stop: h("stop") }
+      : h("circ") ? { v: "circ", name: "Circular saw", kind: "held", t: 1.2, saw: true } : { v: "hand", name: "Crosscut saw", kind: "hand", t: 2, saw: true };
+    if (k === "assembly") return { v: (h("brad") ? "brad" : h("drill") ? "drill" : "hand") + (h("jig") ? "J" : ""), name: "Assembly", kind: h("jig") ? "machine" : "hand" };
+    if (k === "dust") return { v: h("cyclone") ? "cyclone" : h("dc") ? "dc" : h("vac") ? "vac" : "broom", name: h("cyclone") ? "Cyclone" : h("dc") ? "Dust collector" : h("vac") ? "Shop vac" : "Broom" };
+    return { v: "", kind: "", name: ST[k].label };
   }
-  function isHand(name) { return name === "layout" || variant(name) === "hand"; }
-  function needsGlasses(name) { return !isHand(name); }
+  const present = k => ["hand", "held", "fed"].includes(tool(k).kind);
+  function missingGear(k) {
+    const t = tool(k), g = player.gear;
+    if (k === "layout" || t.kind === "hand") return null;
+    if (!g.glasses) return "glasses";
+    if (t.loud && !g.muffs) return "muffs";
+    if (t.kind === "fed" && !g.stick) return "stick";
+    return null;
+  }
+  const GEAR_WORD = { glasses: "Glasses!", muffs: "Ear muffs!", stick: "Push stick!" };
+  function owned(k) { return !ST[k].own || G.has(ST[k].own); }
+  function handsFull() { return !!(player.carry || player.tool); }
+  // Dust: where each machine's dust goes
+  function collected(k) {
+    const t = tool(k);
+    if (t.kind === "held") return G.has("vac") ? "vac" : null;
+    if ((k === "jointer" || k === "planer") && t.kind === "machine" && G.has("dc")) return "bin";
+    if ((k === "rip" || k === "cross") && (t.kind === "machine" || t.kind === "fed") && G.has("cyclone")) return "bin";
+    return null;
+  }
+  const binSize = () => G.has("cyclone") ? 24 : 10;
 
   function newGame() {
-    stations = {}; for (const k in ST) stations[k] = { board: null, work: 0, done: false, stall: 0, cd: 0 };
-    player = { x: 1.8, y: 2.6, carry: null, face: 1, walk: 0, glasses: false, moving: false };
-    slots = freshSlots(); cats = []; yard = []; lumber = []; pile = [];
+    stations = {}; for (const k in ST) stations[k] = { board: null, queue: [], out: [], work: 0, done: false, stall: 0, cd: 0, dust: 0 };
+    player = { x: 1.8, y: 2.6, carry: null, tool: null, face: 1, walk: 0, gear: {}, moving: false };
+    slots = freshSlots(); cats = []; yard = []; lumber = []; pile = []; drying = [];
   }
 
   function startBuild(retry) {
     const cfg = SD.roundCfg(G.round);
-    phase = "build"; time = cfg.time; hearts = 3; raiders = []; rocks = []; closeups = []; closeNow = null;
+    phase = "build"; time = cfg.time; hearts = 3; raiders = []; rocks = []; closeups = []; closeNow = null; bin = 0;
+    player.gear = {}; player.tool = null;
+    for (const k in stations) stations[k].dust = 0;
     slots.forEach((s, i) => { s.gap = GAP_ORDER.indexOf(i) < cfg.gaps; });
     const n = cfg.lumber + (G.has("cart") ? 2 : 0);
     if (!retry) for (let i = 0; i < n; i++) lumber.push(SD.randomBoard(cfg));
@@ -95,6 +134,12 @@
     g.fillStyle = "rgba(60,40,20,.35)";
     for (let i = 0; i < 28; i++) for (let j = 0; j < 4; j++) { const p = I.toScreen(1.7 + i * 0.25, -0.25, 30 + j * 10); g.fillRect(p[0], p[1], 2, 2); }
     g.fillStyle = "#6b4a2f"; [[2.3, 54], [3.3, 48], [5.2, 56], [6.6, 46], [7.6, 52]].forEach(([x, z]) => { const p = I.toScreen(x, -0.25, z); g.fillRect(p[0] - 10, p[1] - 4, 20, 6); });
+    // dust collector pipe along the back wall, with drops to the jointer and planer
+    if (G.has("dc") || G.has("cyclone")) {
+      const P3 = (x, y, z) => I.toScreen(x, y, z);
+      I.box(g, P3, 2.7, -0.2, 58, 6.1, 0.24, 12, "#aab4ba", { lw: 1.8 });
+      for (const x of [2.8, 5.8]) I.box(g, P3, x, -0.2, 40, 0.24, 0.24, 18, "#aab4ba", { lw: 1.8 });
+    }
     return c;
   }
 
@@ -133,7 +178,7 @@
     return Math.hypot(dx, dy);
   }
   function obstacles() {
-    const o = Object.entries(ST).map(([k, s]) => ({ k, ...s }));
+    const o = Object.entries(ST).filter(([k]) => owned(k)).map(([k, s]) => ({ k, ...s }));
     cats.forEach((c, i) => o.push({ k: "cat" + i, x: TOWERS[c.spot].x, y: TOWERS[c.spot].y, w: 1.8, d: 1.8 }));
     return o;
   }
@@ -144,7 +189,10 @@
     player.moving = (sx || sy) && !SD.UI.busy();
     if (!player.moving) return;
     const [dx, dy] = I.screenDirToTile(sx * 2, sy);
-    const sp = 4.2 * dt, r = 0.28, obs = obstacles();
+    // sawdust on the floor slows you down
+    let slow = 1;
+    for (const k in ST) if (stations[k].dust >= 0.6 && rectDist(player.x, player.y, ST[k]) < 0.9) slow = 0.65;
+    const sp = 4.2 * slow * dt, r = 0.28, obs = obstacles();
     if (sx) player.face = sx > 0 ? 1 : -1;
     player.walk += dt * 14;
     const tryMove = (nx, ny) => {
@@ -160,16 +208,32 @@
   function stPos(k, z) { const s = ST[k]; return I.toScreen(s.x + s.w / 2, s.y + s.d / 2, z == null ? s.top : z); }
   function say(k, text, col) { const p = stPos(k, ST[k].top + 30); FX.float(text, p[0], p[1], col); }
 
+  function describe(b) {
+    const w = [SD.SPECIES[b.species].name];
+    if (b.shape) w.push(SD.SHAPES[b.shape].name.toLowerCase());
+    if (b.wet && G.has("meter")) w.push("wet");
+    return w.join(", ");
+  }
+
   function bump(k) {
     const st = stations[k]; if (!st || st.cd > 0) return; st.cd = 0.45;
     const c = player.carry;
+    // the broom sweeps whatever you walk into
+    if (player.tool === "broom" && k !== "dust") return sweep(k);
+    if (k === "dust") return dustStation();
     if (k === "rack") {
-      if (c) return say(k, "Hands full");
+      if (handsFull()) return say(k, "Hands full");
       if (!lumber.length) return say(k, "No lumber left");
-      player.carry = lumber.shift(); S.pick(); return;
+      player.carry = lumber.shift(); S.pick(); say(k, describe(player.carry), player.carry.wet && G.has("meter") ? "#8fd3ff" : "#fff");
+      return;
     }
     if (k === "scrap") { if (c) { player.carry = null; S.drop(); const p = stPos(k); FX.emit("chip", p[0], p[1] - 20, 8); say(k, "Scrapped"); } return; }
-    if (k === "glasses") { if (!player.glasses) { player.glasses = true; S.clean(); say(k, "Glasses on", "#ffd166"); } return; }
+    if (k === "safety") {
+      const g = player.gear;
+      if (g.glasses && g.muffs && g.stick) return say(k, "All set");
+      Object.assign(g, { glasses: true, muffs: true, stick: true }); S.clean(); say(k, "Gear on", "#ffd166"); return;
+    }
+    if (k === "dry") return dryRack();
     if (k === "assembly") {
       if (!c) return;
       if (c.ruined) return say(k, "Ruined. Scrap it", "#ff8a7a");
@@ -180,41 +244,96 @@
       checkAssembly(); return;
     }
     if (PROC.includes(k)) {
-      if (c && !st.board) { st.board = c; player.carry = null; st.work = 0; st.done = false; S.drop(); if (k === "layout") startLayout(); return; }
-      if (!c && st.board && st.done) { player.carry = st.board; st.board = null; st.done = false; S.pick(); return; }
-      if (c && st.board) return say(k, "Busy");
+      if (c) {
+        if (!st.board) { loadOn(k, c); player.carry = null; S.drop(); return; }
+        if (k === "planer" && tool(k).infeed && st.queue.length < 3) { st.queue.push(c); player.carry = null; S.drop(); say(k, "In line: " + st.queue.length, "#8fd3ff"); return; }
+        return say(k, "Busy");
+      }
+      if (player.tool) return;
+      if (st.out.length) { player.carry = st.out.shift(); S.pick(); return; }
+      if (st.board && st.done) { player.carry = st.board; st.board = null; st.done = false; feedNext(k); S.pick(); return; }
     }
+  }
+  function loadOn(k, b) {
+    const st = stations[k];
+    st.board = b; st.work = 0; st.done = false;
+    if (k === "layout") startLayout();
+    if (k === "cross" && tool(k).stop && !b.has("L")) { b.steps.push("L"); b.markErr = 0; say(k, "Stop block", "#ffd166"); }
+  }
+  function feedNext(k) { const st = stations[k]; if (!st.board && st.queue.length) loadOn(k, st.queue.shift()); }
+
+  function sweep(k) {
+    const st = stations[k], p = stPos(k, 10);
+    if (st.dust <= 0.05) return say(k, "Clean");
+    const vac = G.has("vac");
+    st.dust = Math.max(0, st.dust - (vac ? 1.5 : 0.5));
+    FX.emit("dust", p[0], p[1] + 10, vac ? 4 : 8); vac ? S.plane() : S.drop();
+    if (st.dust <= 0.05) { st.dust = 0; say(k, "Clean!", "#bff0c0"); }
+  }
+  function dustStation() {
+    const k = "dust";
+    if (player.tool === "broom") { player.tool = null; S.drop(); return say(k, G.has("vac") ? "Vac away" : "Broom away"); }
+    if (player.carry) return say(k, "Hands full");
+    if ((G.has("dc") || G.has("cyclone")) && bin >= 0.5) {
+      bin = 0; const p = stPos(k, 40); FX.emit("dust", p[0], p[1], 12); S.thud(); return say(k, "Bin emptied", "#bff0c0");
+    }
+    player.tool = "broom"; S.pick(); say(k, G.has("vac") ? "Shop vac" : "Broom");
+  }
+  function dryRack() {
+    const k = "dry", c = player.carry;
+    if (c) {
+      if (drying.length >= 3) return say(k, "Rack full");
+      if (!c.wet) return say(k, G.has("meter") ? "Already dry" : "Check it first?");
+      drying.push({ b: c, t: 0 }); player.carry = null; S.drop(); return say(k, "Drying...", "#8fd3ff");
+    }
+    if (player.tool) return;
+    const i = drying.findIndex(d => !d.b.wet);
+    if (i >= 0) { player.carry = drying.splice(i, 1)[0].b; S.pick(); return say(k, "Dry!", "#bff0c0"); }
+    if (drying.length) return say(k, "Still wet");
   }
 
   function jobTime(k, b) {
-    const oak = b && b.species === "oak" ? 1.4 : 1;
-    const v = variant(k);
-    const t = { jointer: { hand: 3.2, j6: 1.8, j8: 1.1 }, planer: { hand: 4, bench: 2, helical: 2, floor: 1.1 } };
-    if (t[k]) return t[k][v] * oak;
-    if (k === "tablesaw") return 1.6 * oak;
-    if (k === "mitre") return 1.0 * oak;
-    return 1;
+    const sp = b ? SD.SPECIES[b.species].time : 1, t = tool(k);
+    let m = 1;
+    if (k === "jointer") m = b && b.shape ? SD.SHAPES[b.shape].t : 0.8;
+    return t.t * sp * m;
   }
 
   function finishStep(k, st) {
-    const b = st.board, code = ST[k].code;
+    const b = st.board, code = ST[k].code, t = tool(k);
     b.steps.push(code); st.done = true;
     const p = stPos(k, ST[k].top + 10);
-    if (k === "tablesaw" && !b.flat && Math.random() < 0.35) {
-      b.ruined = true; st.stall = 4; FX.addShake(8); S.crack(); FX.emit("chip", p[0], p[1], 14);
-      FX.float("Kickback!", p[0], p[1] - 10, "#ff8a7a", 26); return;
+    // dust and chips
+    const made = t.kind === "hand" ? 0.08 : (k === "jointer" || k === "planer") ? 0.34 : 0.2;
+    const col = collected(k);
+    if (col === "bin" && bin < 1) bin = Math.min(1, bin + 1 / binSize());
+    else if (col !== "vac") st.dust = Math.min(1.2, st.dust + made);
+    if (k === "rip" && !b.flat && t.kind !== "hand") {
+      const risk = t.kind === "held" ? 0.2 : G.has("riving") ? 0.12 : 0.35;
+      if (Math.random() < risk) {
+        b.ruined = true; st.stall = 4; FX.addShake(8); S.crack(); FX.emit("chip", p[0], p[1], 14);
+        FX.float("Kickback!", p[0], p[1] - 10, "#ff8a7a", 26); return;
+      }
     }
     if (k === "planer") {
-      const v = variant("planer");
-      if (b.species === "oak" && v !== "helical" && Math.random() < (v === "hand" ? 0.15 : 0.35)) { b.tearout = true; FX.float("Tearout", p[0], p[1] - 10, "#ff8a7a"); }
+      if (b.hard && !t.helical) {
+        const risk = (b.species === "maple" ? 0.5 : 0.35) * (t.kind === "hand" ? 0.45 : 1);
+        if (Math.random() < risk) { b.tearout = true; FX.float("Tearout", p[0], p[1] - 10, "#ff8a7a"); }
+      }
+      if (t.kind === "machine" && st.dust >= 0.5) { b.chips = true; FX.float("Chips pressed in", p[0], p[1] - 26, "#ff8a7a", 16); }
     }
-    if (k === "mitre" && b.knot && b.knotEnd) { b.knot = false; FX.float("Knot cut off", p[0], p[1] - 10, "#ffd166"); }
+    if (k === "cross") {
+      if (b.knot && b.knotEnd) { b.knot = false; FX.float("Knot cut off", p[0], p[1] - 10, "#ffd166"); }
+      if (b.check) { b.check = false; FX.float("Split end cut off", p[0], p[1] - 26, "#ffd166"); }
+    }
     // in the right place in the order?
     const need = b.needed(), done = b.steps.filter((s, i) => b.steps.indexOf(s) === i);
     const ok = done.every((s, i) => need.indexOf(s) >= 0 && (i === 0 || need.indexOf(s) > need.indexOf(done[i - 1])));
     FX.emit("dust", p[0], p[1], 5);
-    if (ok) { S.pick(); FX.float("+", p[0] + 18, p[1] - 6, "#bff0c0", 22); }
+    if (ok) { S.pick(); FX.float("+", p[0] + 18, p[1] - 6, "#bff0c0", 22); if (code !== "L" && code !== "C") G.mastery[code]++; }
     else S.drop();
+    // planer infeed: done boards go to the outfeed, the next one starts
+    if (k === "planer" && t.infeed && st.out.length < 4) { st.out.push(b); st.board = null; st.done = false; feedNext(k); }
   }
 
   function updateStations(dt) {
@@ -222,19 +341,25 @@
       const st = stations[k]; st.cd = Math.max(0, st.cd - dt);
       if (st.stall > 0) { st.stall -= dt; continue; }
       if (!PROC.includes(k) || !st.board || st.done || k === "layout") continue;
-      st.blocked = needsGlasses(k) && !player.glasses;
+      st.blocked = missingGear(k);
       if (st.blocked) continue;
-      const near = rectDist(player.x, player.y, ST[k]) < 0.6 && !player.carry;
-      if (isHand(k) && !near) continue;
+      const t = tool(k);
+      st.clog = t.kind === "machine" && st.dust >= 1;
+      if (st.clog) continue;
+      const near = rectDist(player.x, player.y, ST[k]) < 0.6 && !handsFull();
+      if (present(k) && !near) continue;
       st.work += dt / jobTime(k, st.board);
-      if (Math.random() < dt * 12) { const p = stPos(k); FX.emit(k === "tablesaw" || k === "mitre" ? "dust" : "shaving", p[0], p[1] - 4, 1); }
-      if (Math.random() < dt * 3) (k === "tablesaw" || k === "mitre" ? S.saw : S.plane)();
+      if (Math.random() < dt * 12) { const p = stPos(k); FX.emit(t.saw ? "dust" : "shaving", p[0], p[1] - 4, 1); }
+      if (Math.random() < dt * 3) (t.saw ? S.saw : S.plane)();
       if (st.work >= 1) finishStep(k, st);
     }
+    for (const d of drying) if (d.b.wet) { d.t += dt / 20; if (d.t >= 1) { d.b.wet = false; const p = stPos("dry", 70); FX.float("Dry!", p[0], p[1], "#bff0c0"); S.clean(); } }
     // assembly job
     if (assembling) {
-      const st = stations.assembly, near = rectDist(player.x, player.y, ST.assembly) < 0.6 && !player.carry;
-      if (near || G.has("brad")) { assembling.work += dt / assembling.dur; if (Math.random() < dt * 4) S.thud(); }
+      const jig = tool("assembly").kind === "machine";
+      const near = rectDist(player.x, player.y, ST.assembly) < 0.6 && !handsFull();
+      assembling.blocked = assembling.fast.kind === "brad" && !player.gear.glasses ? "glasses" : null;
+      if (!assembling.blocked && (near || jig)) { assembling.work += dt / assembling.dur; if (Math.random() < dt * 4) S.thud(); }
       if (assembling.work >= 1) finishAssembly();
     }
   }
@@ -249,6 +374,7 @@
     const pos = layoutPos(), d = Math.abs(pos - layoutGame.target);
     const err = d < 0.04 ? 0 : d < 0.1 ? 1 : 2;
     st.board.markErr = err; st.board.steps.push("L"); st.done = true; layoutGame = null;
+    if (err === 0) G.mastery.L++;
     const p = stPos("layout", 70);
     FX.float(err === 0 ? "On the mark!" : err === 1 ? "Close" : "Off the mark", p[0], p[1], err === 0 ? "#ffd166" : err === 1 ? "#fff" : "#ff8a7a", 22);
     err === 0 ? S.clean() : err === 2 ? S.bad() : S.pick();
@@ -259,7 +385,7 @@
     const need = SD.RECIPES[recipe].boards;
     if (assembling || pile.length < need) return;
     SD.UI.fastener(f => {
-      const screw = f.screw, d = G.has("brad") ? 1.0 : screw ? (G.has("drill") ? 1.6 : 5) : 3;
+      const d = SD.fastTime(f, id => G.has(id)) * need / 3;
       assembling = { recipe, fast: f, work: 0, dur: d, boards: pile.splice(0, need) };
     });
   }
@@ -268,10 +394,12 @@
     const evs = a.boards.map(b => b.evaluate()), qs = evs.map(e => e.q);
     const avg = qs.reduce((x, y) => x + y, 0) / qs.length, min = Math.min(...qs);
     const str = Math.round(Math.min(avg, min + 20));
-    const oak = a.boards.filter(b => b.species === "oak").length >= a.boards.length / 2 ? "oak" : "pine";
+    const count = {}; a.boards.forEach(b => { count[b.species] = (count[b.species] || 0) + 1; });
+    const species = Object.keys(count).sort((x, y) => count[y] - count[x])[0];
+    const hard = SD.SPECIES[species].hard, drill = G.has("drill");
     const faults = evs.flatMap(e => e.faults).sort((x, y) => y.p - x.p).map(f => f.k);
-    const def = { type: a.recipe, species: oak, str, mult: a.fast.mult(oak), fastFault: a.fast.fault(oak), faults, wet: a.boards.some(b => b.wet) };
-    yard.push(def);
+    const def = { type: a.recipe, species, str, mult: a.fast.mult(hard, drill), fastFault: a.fast.fault(hard, drill), faults, wet: a.boards.some(b => b.wet) };
+    yard.push(def); G.mastery.A++;
     const p = stPos("assembly", 50);
     FX.emit("dust", p[0], p[1], 10); FX.addShake(3); S.thud();
     FX.float(SD.RECIPES[a.recipe].name + " built", p[0], p[1] - 30, "#fff", 22);
@@ -288,7 +416,7 @@
   }
 
   // ---------- Place + defend ----------
-  function hpFor(def) { return (40 + 0.8 * def.str) * (def.species === "oak" ? 1.3 : 1) * def.mult; }
+  function hpFor(def) { return (40 + 0.8 * def.str) * (SD.SPECIES[def.species] || SD.SPECIES.pine).hp * def.mult; }
   function placeOne(def) {
     const gaps = slots.filter(s => s.gap);
     if (def.type === "catapult") {
@@ -434,20 +562,33 @@
   function guideTarget() {
     if (!G.guide || phase !== "build") return null;
     const c = player.carry;
-    for (const k of PROC) if (stations[k].blocked && stations[k].board && !player.glasses) return "glasses";
+    if (assembling && assembling.blocked) return "safety";
+    for (const k of PROC) if (stations[k].blocked && stations[k].board) return "safety";
+    // clogged machine: get the broom, then sweep it
+    const clog = PROC.find(k => stations[k].clog && stations[k].board);
+    if (clog && !c) return player.tool === "broom" ? clog : "dust";
+    if ((G.has("dc") || G.has("cyclone")) && bin >= 1 && !c && !player.tool) return "dust";
+    if (player.tool === "broom") { const dirty = PROC.find(k => stations[k].dust >= 0.5); return dirty || "dust"; }
     if (c) {
       if (c.ruined) return "scrap";
-      const next = c.needed().find(s => !c.has(s));
+      if (c.wet && G.has("meter") && owned("dry") && !c.steps.length && drying.length < 3) return "dry";
+      let next = c.needed().find(s => !c.has(s));
+      if (next === "L" && tool("cross").stop) next = "C";
       if (!next) return "assembly";
       const k = CODE_ST[next];
-      if (needsGlasses(k) && !player.glasses) return "glasses";
-      return stations[k].board ? null : k;
+      if (missingGearFor(k)) return "safety";
+      const st = stations[k];
+      if (!st.board || (k === "planer" && tool(k).infeed && st.queue.length < 3)) return k;
+      return null;
     }
-    for (const k of PROC) if (stations[k].board && stations[k].done) return k;
-    for (const k of PROC) if (stations[k].board && isHand(k) && !stations[k].done) return k;
-    if (assembling) return "assembly";
+    for (const k of PROC) if (stations[k].out.length || (stations[k].board && stations[k].done)) return k;
+    for (const k of PROC) if (stations[k].board && present(k) && !stations[k].done) return k;
+    if (drying.some(d => !d.b.wet)) return "dry";
+    if (assembling && tool("assembly").kind !== "machine") return "assembly";
     return lumber.length ? "rack" : null;
   }
+  // gear check before a board is on the machine
+  function missingGearFor(k) { return missingGear(k); }
 
   // ---------- Drawing ----------
   function drawWorld() {
@@ -475,18 +616,24 @@
     }
   }
   function drawStation(k) {
-    const s = ST[k], st = stations[k];
+    if (!owned(k)) return;
+    const s = ST[k], st = stations[k], t = tool(k);
     let spr;
     if (k === "rack") spr = A.STATIONS.rack("", Math.min(12, lumber.length));
-    else spr = A.STATIONS[k](variant(k));
+    else spr = A.STATIONS[k](t.v);
+    if (collected(k) === "bin" && (k === "rip" || k === "cross")) I.drawSprite(ctx, A.duct(), s.x + 0.15, s.y + 0.15, s.top + 6);
     let jig = 0;
-    if (PROC.includes(k) && st.board && !st.done && !st.blocked && !isHand(k) && st.stall <= 0) jig = Math.sin(clock * 60) * 0.8;
+    if (PROC.includes(k) && st.board && !st.done && !st.blocked && !st.clog && t.kind === "machine" && st.stall <= 0) jig = Math.sin(clock * 60) * 0.8;
     I.drawSprite(ctx, spr, s.x, s.y, jig);
     if (st.board) { const p = stPos(k, s.top + 4); A.boardItem(ctx, p[0], p[1], st.board); }
+    st.queue.forEach((b, i) => { const p = I.toScreen(s.x - 0.25, s.y + 0.45, s.top - 6 + i * 6); A.boardItem(ctx, p[0], p[1], b); });
+    st.out.forEach((b, i) => { const p = I.toScreen(s.x + s.w + 0.2, s.y + 0.5, 8 + i * 6); A.boardItem(ctx, p[0], p[1], b); });
+    if (k === "dry") drying.forEach((d, i) => { const p = I.toScreen(s.x + 0.5, s.y + 0.7, 12 + i * 18); A.boardItem(ctx, p[0], p[1], d.b); });
     if (k === "assembly") {
       pile.forEach((b, i) => { const p = I.toScreen(s.x + 0.6, s.y + 0.5 + i * 0.25, s.top + 4); A.boardItem(ctx, p[0], p[1], b); });
       if (assembling) { const p = stPos(k, s.top + 8); ctx.globalAlpha = 0.9; A.boardItem(ctx, p[0], p[1], assembling.boards[0]); ctx.globalAlpha = 1; }
     }
+    if (st.dust > 0.1) I.drawSprite(ctx, A.dustPile(Math.min(5, Math.ceil(st.dust * 4))), s.x + s.w * 0.5 - 0.3, s.y + s.d - 0.1, 0);
   }
   function drawLayer(s, L, li) {
     const shake = L.hp < L.max * 0.35 ? Math.sin(clock * 30) * 1.2 : 0;
@@ -509,7 +656,8 @@
   }
   function drawPlayer() {
     const p = I.toScreen(player.x, player.y, 0);
-    A.person(ctx, p[0], p[1], { walk: player.moving ? player.walk : 0, face: player.face, glasses: player.glasses, shirt: "#2f8f6b", apron: "#c9862b" });
+    A.person(ctx, p[0], p[1], { walk: player.moving ? player.walk : 0, face: player.face, glasses: player.gear.glasses, muffs: player.gear.muffs, shirt: "#2f8f6b", apron: "#c9862b" });
+    if (player.tool === "broom") A.broom(ctx, p[0] + 4 * player.face, p[1], G.has("vac"));
     if (player.carry) {
       A.boardItem(ctx, p[0], p[1] - 34, player.carry);
       if (player.carry.ruined) { ctx.strokeStyle = "#ff6b5b"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p[0] - 10, p[1] - 40); ctx.lineTo(p[0] + 10, p[1] - 24); ctx.stroke(); }
@@ -517,22 +665,33 @@
   }
 
   function drawOverlays() {
-    if (phase === "build") for (const k in ST) { const s = ST[k], p = I.toScreen(s.x + s.w, s.y + s.d, 0); nameTag(ST[k].label, p[0] - (s.w - s.d) * 0 - 4, p[1] - 4); }
+    if (phase === "build") for (const k in ST) { if (!owned(k)) continue; const s = ST[k], p = I.toScreen(s.x + s.w, s.y + s.d, 0); nameTag(ST[k].label || tool(k).name, p[0] - 4, p[1] - 4); }
     for (const k of PROC) {
       const st = stations[k], s = ST[k];
       if (!st.board) continue;
       const p = stPos(k, s.top + 34);
-      if (st.blocked) { glassesIcon(p[0], p[1] - 6); continue; }
-      if (st.stall > 0) { ctx.fillStyle = "#ff6b5b"; ctx.font = '16px "Lilita One"'; ctx.textAlign = "center"; ctx.fillText("Stopped", p[0], p[1]); continue; }
+      if (st.blocked) { gearIcon(p[0], p[1] - 6, st.blocked); continue; }
+      if (st.stall > 0) { label("Stopped", p[0], p[1], "#ff6b5b", 16); continue; }
       if (st.done) { ring(p[0], p[1], 1, "#5cd16a"); tickMark(p[0], p[1]); continue; }
-      if (k !== "layout") ring(p[0], p[1], st.work, isHand(k) ? "#ffd166" : "#8fd3ff");
-      if (isHand(k) && k !== "layout" && rectDist(player.x, player.y, s) > 0.6) handIcon(p[0], p[1] - 22);
+      if (st.clog) { label("Clogged!", p[0], p[1], "#ff8a7a", 16); continue; }
+      if (k !== "layout") ring(p[0], p[1], st.work, present(k) ? "#ffd166" : "#8fd3ff");
+      if (present(k) && k !== "layout" && rectDist(player.x, player.y, s) > 0.6) handIcon(p[0], p[1] - 22);
     }
-    if (assembling) { const p = stPos("assembly", 70); ring(p[0], p[1], assembling.work, "#ffd166"); if (!G.has("brad") && rectDist(player.x, player.y, ST.assembly) > 0.6) handIcon(p[0], p[1] - 22); }
+    for (const d of drying) if (d.b.wet) { const p = stPos("dry", 84); ring(p[0], p[1], d.t, "#8fd3ff"); break; }
+    if (assembling) {
+      const p = stPos("assembly", 70);
+      if (assembling.blocked) gearIcon(p[0], p[1] - 6, assembling.blocked);
+      else { ring(p[0], p[1], assembling.work, "#ffd166"); if (tool("assembly").kind !== "machine" && rectDist(player.x, player.y, ST.assembly) > 0.6) handIcon(p[0], p[1] - 22); }
+    }
     if (phase === "build") {
       const n = SD.RECIPES[recipe].boards, p = stPos("assembly", 64);
       label(pile.length + " / " + n, p[0] + 44, p[1] + 26, "#fff");
       if (yard.length) { const q = I.toScreen(8.9, 9.4, 0); yard.forEach((d, i) => { ctx.fillStyle = A.SPEC[d.species]; ctx.fillRect(q[0] - 30 + i * 9, q[1] - 26 - (i % 2) * 4, 7, 24); }); label("Ready: " + yard.length, q[0], q[1] + 14, "#fff"); }
+      if (G.has("dc") || G.has("cyclone")) {
+        const q = stPos("dust", 118); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(q[0] - 18, q[1], 36, 6);
+        ctx.fillStyle = bin >= 1 ? "#ff6b5b" : bin > 0.7 ? "#f2b632" : "#8fd3ff"; ctx.fillRect(q[0] - 18, q[1], 36 * bin, 6);
+        if (bin >= 1) label("Bin full!", q[0], q[1] - 6, "#ff8a7a", 15);
+      }
     }
     const g = guideTarget();
     if (g) { const p = stPos(g, ST[g].top + 70); const b = Math.sin(clock * 6) * 5; ctx.fillStyle = "#ffd166"; ctx.strokeStyle = "#6b4a2f"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p[0] - 12, p[1] - 14 + b); ctx.lineTo(p[0] + 12, p[1] - 14 + b); ctx.lineTo(p[0], p[1] + 2 + b); ctx.closePath(); ctx.stroke(); ctx.fill(); }
@@ -543,9 +702,12 @@
     ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, f)); ctx.stroke();
   }
   function tickMark(x, y) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 5, y); ctx.lineTo(x - 1, y + 4); ctx.lineTo(x + 6, y - 4); ctx.stroke(); }
-  function glassesIcon(x, y) {
+  function gearIcon(x, y, what) {
     ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, 16, 0, 7); ctx.fill(); ctx.strokeStyle = "#d9483b"; ctx.lineWidth = 3; ctx.stroke();
-    ctx.strokeStyle = "#222"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(x - 6, y, 5, 4, 0, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.ellipse(x + 6, y, 5, 4, 0, 0, 7); ctx.stroke();
+    if (what === "glasses") { ctx.strokeStyle = "#222"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(x - 6, y, 5, 4, 0, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.ellipse(x + 6, y, 5, 4, 0, 0, 7); ctx.stroke(); }
+    else if (what === "muffs") { ctx.strokeStyle = "#222"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y + 2, 9, Math.PI, 0); ctx.stroke(); ctx.fillStyle = "#d9483b"; ctx.fillRect(x - 12, y, 6, 9); ctx.fillRect(x + 6, y, 6, 9); }
+    else { ctx.save(); ctx.translate(x, y); ctx.rotate(-0.7); ctx.fillStyle = "#f2c400"; ctx.fillRect(-11, -3, 22, 6); ctx.fillRect(4, -3, 6, 9); ctx.restore(); }
+    label(GEAR_WORD[what], x, y + 30, "#ff8a7a", 14);
   }
   function handIcon(x, y) {
     const b = Math.sin(clock * 8) * 2; ctx.fillStyle = "#fff"; ctx.strokeStyle = "#6b4a2f"; ctx.lineWidth = 2;
@@ -601,7 +763,14 @@
       ctx.fillStyle = "#d9483b"; A.rr(ctx, 836, 498, 114, 34, 9); label("Raid! (Enter)", 893, 521, "#fff", 16);
       ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "rgba(60,40,20,.9)";
       ctx.fillText("Arrows: move   Walk into things   1-3: what to build   H: arrow   M: sound", 12, 528);
+      gearRow();
     }
+  }
+  function gearRow() {
+    const g = player.gear, items = [["glasses", "Glasses"], ["muffs", "Muffs"], ["stick", "Push stick"]];
+    ctx.font = "800 11px Nunito, sans-serif"; ctx.textAlign = "left";
+    let x = 560;
+    for (const [k, t] of items) { ctx.fillStyle = g[k] ? "#2b8a4a" : "rgba(60,40,20,.45)"; ctx.fillText((g[k] ? "\u2713 " : "\u2013 ") + t, x, 528); x += ctx.measureText(t).width + 26; }
   }
   function shield(x, y, on) {
     ctx.fillStyle = on ? "#d9483b" : "rgba(255,255,255,.2)"; ctx.beginPath();
@@ -669,10 +838,12 @@
 
   // Test hooks
   SD.Game = {
-    state: () => ({ phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling }),
+    state: () => ({ phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling, bin, drying: drying.length, mastery: G.mastery }),
     endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y) => { player.x = x; player.y = y; },
-    bump, markLayout,
+    bump, markLayout, tool, guide: guideTarget,
     give: (type, str, species) => yard.push({ type, species: species || "pine", str, mult: 1, fastFault: null, faults: str < 70 ? ["cup"] : [], wet: false }),
+    own: (...ids) => { ids.forEach(id => { if (!G.has(id)) G.upgrades.push(id); }); bg = null; },
+    carry: o => { player.carry = new SD.Board(o); },
     setRound: r => { G.round = r; startBuild(false); }
   };
 })();
