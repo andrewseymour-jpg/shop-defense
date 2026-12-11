@@ -75,15 +75,18 @@
     const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
     const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#9fd8ff"); sky.addColorStop(1, "#dff3ff");
     g.fillStyle = sky; g.fillRect(0, 0, W, H);
-    g.fillStyle = "#7fb859"; g.beginPath(); g.moveTo(0, 330); g.lineTo(560, 330); g.lineTo(960, 250); g.lineTo(960, 540); g.lineTo(0, 540); g.fill();
-    g.fillStyle = "#8cc06a"; g.beginPath(); g.moveTo(480, 230); g.quadraticCurveTo(700, 120, 960, 180); g.lineTo(960, 540); g.lineTo(480, 540); g.fill();
-    g.fillStyle = "#7ab35a"; g.beginPath(); g.moveTo(600, 300); g.quadraticCurveTo(820, 200, 960, 260); g.lineTo(960, 540); g.fill();
+    g.fillStyle = "#7fd060"; g.beginPath(); g.moveTo(0, 330); g.lineTo(560, 330); g.lineTo(960, 250); g.lineTo(960, 540); g.lineTo(0, 540); g.fill();
+    g.fillStyle = "#79cc58"; g.beginPath(); g.moveTo(480, 230); g.quadraticCurveTo(700, 120, 960, 180); g.lineTo(960, 540); g.lineTo(480, 540); g.fill();
+    g.fillStyle = "#6cc04d"; g.beginPath(); g.moveTo(600, 300); g.quadraticCurveTo(820, 200, 960, 260); g.lineTo(960, 540); g.fill();
     const P = (x, y) => I.toScreen(x, y, 0);
     const tile = (x, y, w, d, col) => I.poly(g, [P(x, y), P(x + w, y), P(x + w, y + d), P(x, y + d)], col);
-    for (let x = 10; x < 19; x++) for (let y = -1; y < 11; y++) tile(x, y, 1, 1, (x + y) % 2 ? "#86bf5f" : "#7fb859");
-    for (const s of slots) if (s.gap) tile(10.3, s.i * 2 + 0.4, 8.7, 1.2, "#c9a46a");
-    for (let x = 0; x < 10; x++) tile(x, 0, 1, 10, x % 2 ? "#d9b27a" : "#cfa56d");
-    for (let x = 0; x < 10; x++) for (let y = 0; y < 10; y += 2.5) { const a = P(x, y), b = P(x + 1, y); g.strokeStyle = "rgba(90,60,30,.18)"; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    tile(10, -1, 9, 12, "#7fd060");
+    g.fillStyle = "#6bbf4e"; for (let x = 10.4; x < 19; x += 1.1) for (let y = -0.6; y < 11; y += 1.3) { const p = P(x + (Math.round(y * 3) % 2) * 0.45, y); g.beginPath(); g.ellipse(p[0], p[1], 9, 4, 0, 0, 7); g.fill(); }
+    for (const s of slots) if (s.gap) { tile(10.3, s.i * 2 + 0.4, 8.7, 1.2, "#e8b874"); const a = P(10.3, s.i * 2 + 0.4), b = P(19, s.i * 2 + 0.4), c2 = P(19, s.i * 2 + 1.6), d = P(10.3, s.i * 2 + 1.6); g.strokeStyle = "rgba(120,70,30,.35)"; g.lineWidth = 2; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.moveTo(...d); g.lineTo(...c2); g.stroke(); }
+    tile(0, 0, 10, 10, "#f0c37e");
+    g.strokeStyle = "rgba(120,70,30,.35)"; g.lineWidth = 2;
+    for (let x = 1; x < 10; x++) { const a = P(x, 0), b = P(x, 10); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    g.lineWidth = 1.2; for (let x = 0; x < 10; x++) for (let y = 1 + (x % 2) * 1.5; y < 10; y += 3) { const a = P(x, y), b = P(x + 1, y); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
     // back walls with a pegboard
     I.box(g, (x, y, z) => I.toScreen(x, y, z), 0, -0.25, 0, 10, 0.25, 74, "#9c7550");
     I.box(g, (x, y, z) => I.toScreen(x, y, z), -0.25, -0.25, 0, 0.25, 10.25, 74, "#8a6644");
@@ -467,7 +470,7 @@
     items.sort((a, b) => a.key - b.key).forEach(it => it.draw());
     for (const k of rocks) {
       const x = k.fx + (k.tx - k.fx) * k.t, y = k.fy + (k.ty - k.fy) * k.t, z = 30 + Math.sin(k.t * Math.PI) * 110;
-      const p = I.toScreen(x, y, z); ctx.fillStyle = "#6f6f6f"; ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, 7); ctx.fill();
+      const p = I.toScreen(x, y, z); ctx.fillStyle = "#9aa3a8"; ctx.beginPath(); ctx.arc(p[0], p[1], 7, 0, 7); ctx.fill(); ctx.strokeStyle = I.OL; ctx.lineWidth = 2.4; ctx.stroke();
       const q = I.toScreen(x, y, 0); ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(q[0], q[1], 6, 3, 0, 0, 7); ctx.fill();
     }
   }
@@ -500,14 +503,15 @@
     I.drawSprite(ctx, A.catapultBase(c.species), T.x, T.y, 0);
     const piv = I.toScreen(T.x + 1, T.y + 0.9, 38), ang = -0.4 - c.arm * 1.6;
     const tip = [piv[0] + Math.cos(ang) * 34, piv[1] + Math.sin(ang) * 34];
-    ctx.strokeStyle = "#7a5634"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(piv[0] - Math.cos(ang) * 12, piv[1] - Math.sin(ang) * 12); ctx.lineTo(tip[0], tip[1]); ctx.stroke();
-    ctx.fillStyle = "#5a3e26"; ctx.beginPath(); ctx.arc(tip[0], tip[1], 7, 0, 7); ctx.fill();
+    ctx.lineCap = "round"; ctx.strokeStyle = I.OL; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(piv[0] - Math.cos(ang) * 12, piv[1] - Math.sin(ang) * 12); ctx.lineTo(tip[0], tip[1]); ctx.stroke();
+    ctx.strokeStyle = "#b07a46"; ctx.lineWidth = 5; ctx.stroke();
+    ctx.fillStyle = "#7a4a24"; ctx.beginPath(); ctx.arc(tip[0], tip[1], 8, 0, 7); ctx.fill(); ctx.strokeStyle = I.OL; ctx.lineWidth = 2.4; ctx.stroke();
   }
   function drawPlayer() {
     const p = I.toScreen(player.x, player.y, 0);
     A.person(ctx, p[0], p[1], { walk: player.moving ? player.walk : 0, face: player.face, glasses: player.glasses, shirt: "#2f8f6b", apron: "#c9862b" });
     if (player.carry) {
-      A.boardItem(ctx, p[0], p[1] - 30, player.carry);
+      A.boardItem(ctx, p[0], p[1] - 34, player.carry);
       if (player.carry.ruined) { ctx.strokeStyle = "#ff6b5b"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p[0] - 10, p[1] - 40); ctx.lineTo(p[0] + 10, p[1] - 24); ctx.stroke(); }
     }
   }

@@ -21,17 +21,22 @@ window.SD = window.SD || {};
     return "#" + ((1 << 24) + (c[0] << 16) + (c[1] << 8) + c[2]).toString(16).slice(1);
   }
   // Draw an iso box with a local projector P (x,y,z) -> [sx,sy]
+  // Outlined cartoon box: two-tone faces, dark silhouette, thin inner edges
+  const OL = "#2a1a10";
   function box(c, P, x, y, z, w, d, h, col, opt) {
     opt = opt || {};
     const t = [P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)];
     const b = [P(x + w, y, z), P(x + w, y + d, z), P(x, y + d, z)];
-    poly(c, [t[3], t[2], b[1], b[2]], opt.left || shade(col, -0.18));   // front-left face (y+d)
-    poly(c, [t[1], t[2], b[1], b[0]], opt.right || shade(col, -0.34));  // front-right face (x+w)
-    poly(c, t, opt.top || col);
-    if (opt.edge !== false) {
-      c.strokeStyle = "rgba(255,255,255,.28)"; c.lineWidth = 1;
-      c.beginPath(); c.moveTo(t[3][0], t[3][1]); c.lineTo(t[2][0], t[2][1]); c.lineTo(t[1][0], t[1][1]); c.stroke();
-    }
+    poly(c, [t[3], t[2], b[1], b[2]], opt.left || shade(col, -0.12));
+    poly(c, [t[1], t[2], b[1], b[0]], opt.right || shade(col, -0.3));
+    poly(c, t, opt.top || shade(col, 0.08));
+    if (opt.edge === false) return;
+    const lw = opt.lw || 2.4;
+    c.strokeStyle = OL; c.lineJoin = "round"; c.lineCap = "round";
+    if (h > 2) { c.lineWidth = lw * 0.5; c.beginPath(); c.moveTo(t[3][0], t[3][1]); c.lineTo(t[2][0], t[2][1]); c.lineTo(t[1][0], t[1][1]); c.moveTo(t[2][0], t[2][1]); c.lineTo(b[1][0], b[1][1]); c.stroke(); }
+    c.lineWidth = lw; c.beginPath(); c.moveTo(t[0][0], t[0][1]);
+    for (const q of [t[1], b[0], b[1], b[2], t[3]]) c.lineTo(q[0], q[1]);
+    c.closePath(); c.stroke();
   }
   function poly(c, pts, fill) {
     c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
@@ -55,5 +60,5 @@ window.SD = window.SD || {};
     const [sx, sy] = toScreen(x, y, z);
     ctx.drawImage(s.cv, Math.round(sx - s.ax), Math.round(sy - s.ay));
   }
-  SD.Iso = { TW, TH, OX, OY, toScreen, screenDirToTile, shade, mix, box, poly, sprite, drawSprite, cache };
+  SD.Iso = { OL, TW, TH, OX, OY, toScreen, screenDirToTile, shade, mix, box, poly, sprite, drawSprite, cache };
 })();
