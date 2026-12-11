@@ -143,8 +143,9 @@
       const next = G.level, wc = SD.Siege.waveCfg(G.level, G.wave);
       const list = SD.UPGRADES.filter(u => u.round <= next);
       const lv = G.level <= 5 ? "Level " + G.level + ": " + wc.scen.name + ", wave " + G.wave : "Endless: " + wc.scen.name + ", wave " + G.wave;
-      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><div style="text-align:left"><h2>Tool store</h2><div class="dim">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div></div><div class="row" style="margin:0;gap:8px"><button class="big alt" id="shopBook">Book</button><button class="big" id="shopGo">Start</button></div></div>`;
+      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><div style="text-align:left"><h2>Tool store</h2><div class="dim">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div></div><div class="row" style="margin:0;gap:8px"><button class="big alt" id="shopTwo" title="Two players on one keyboard">${G.two ? "2 players" : "1 player"}</button><button class="big alt" id="shopBook">Book</button><button class="big" id="shopGo">Start</button></div></div>`;
       const dd = SD.Hook.daily();
+      if (G.two) body.insertAdjacentHTML("beforeend", `<div class="twoKeys"><span><b class="p1">P1</b> WASD to move, E to use</span><span><b class="p2">P2</b> arrows to move, / to use</span><span>Share the coins. More wood, more raiders.</span></div>`);
       if (dd) body.insertAdjacentHTML("beforeend", `<div class="daily ${G.daily.done ? "done" : ""}"><b>Daily challenge</b> ${dd.text}: ${G.daily.done ? "done!" : Math.min(G.daily.n, dd.n) + " / " + dd.n + " (+" + SD.Hook.DAILY_COINS + " coins)"}${G.days.run > 1 ? '<span class="run">Day ' + G.days.run + " in a row</span>" : ""}</div>`);
       for (const sec of SD.SECTIONS) {
         const items = list.filter(u => u.sec === sec);
@@ -169,9 +170,10 @@
         b.onclick = () => wear(l); cards.appendChild(b);
       });
       body.appendChild(cards);
-      $("shopGo").onclick = go; $("shopBook").onclick = book;
-      setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } return false; });
+      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopTwo").onclick = two;
+      setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } if (e.key === "2") { two(); return true; } return false; });
     }
+    function two() { G.two = !G.two; SD.FX.S.pick(); SD.save && SD.save(); const top = body.scrollTop; render(); body.scrollTop = top; }
     function book() { SD.Book.open(G, () => { const top = body.scrollTop; render(); body.scrollTop = top; }); }
     function wear(l) {
       if (G.looks.on[l.kind] === l.id) return;

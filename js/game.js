@@ -32,7 +32,7 @@
 
   // ---------- State ----------
   const G = SD.G = {
-    round: 1, level: 1, wave: 1, coins: 0, upgrades: [], seen: {}, best: 0, guide: true, lvl: { stars: [], q: [] },
+    round: 1, level: 1, wave: 1, coins: 0, two: false, upgrades: [], seen: {}, best: 0, guide: true, lvl: { stars: [], q: [] },
     mastery: { J: 0, P: 0, R: 0, L: 0, A: 0, S: 0, D: 0, M: 0 },
     has(id) { return this.upgrades.includes(id); }
   };
@@ -40,13 +40,13 @@
   let slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [], spares = [];
   let cfg = null, placeSel = 0, endNote = null;
   let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
-  let player, stations, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
+  let player, players = [], stations, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
   let layoutGame = null, keys = {}, bg = null, placeQ = [], firstBoard = true, roundStartCoins = 0;
 
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem("sd_save_v1") || "null");
-      if (s) Object.assign(G, { round: s.round || 1, coins: s.coins, upgrades: s.upgrades || [], seen: s.seen || {}, best: s.best || 0,
+      if (s) Object.assign(G, { round: s.round || 1, coins: s.coins, upgrades: s.upgrades || [], seen: s.seen || {}, best: s.best || 0, two: !!s.two,
         level: s.level || Math.min(5, (s.round || 0) + 1), wave: s.wave || 1, lvl: s.lvl || { stars: [], q: [] },
         mastery: Object.assign({ J: 0, P: 0, R: 0, L: 0, A: 0, S: 0, D: 0, M: 0 }, s.mastery),
         stats: s.stats, badges: s.badges, looks: s.looks, days: s.days, daily: s.daily });
@@ -54,7 +54,7 @@
     } catch (e) { return false; }
   }
   function save(done) {
-    try { localStorage.setItem("sd_save_v1", JSON.stringify({ round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best, mastery: G.mastery, stats: G.stats, badges: G.badges, looks: G.looks, days: G.days, daily: G.daily })); } catch (e) { }
+    try { localStorage.setItem("sd_save_v1", JSON.stringify({ round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, two: G.two, seen: G.seen, best: G.best, mastery: G.mastery, stats: G.stats, badges: G.badges, looks: G.looks, days: G.days, daily: G.daily })); } catch (e) { }
   }
 
   // ---------- Tools: what is at each station right now ----------
@@ -115,19 +115,36 @@
   }
   const binSize = () => G.has("cyclone") ? 24 : 10;
 
+  // Players: one, or two on one keyboard (G.two). `player` points at the one acting right now.
+  const START = [[1.8, 2.6], [1.8, 5.7]];
+  function makePlayer(i) { return { i, x: START[i][0], y: START[i][1], carry: null, tool: null, face: 1, walk: 0, gear: {}, moving: false, push: { k: null, t: 0 } }; }
+  function setPlayers() {
+    if (G.two && players.length < 2) players.push(makePlayer(1));
+    if (!G.two && players.length > 1) { const p2 = players.pop(); if (p2.carry && !p2.carry.ruined) lumber.unshift(p2.carry); }
+    player = players[0];
+  }
+  // run fn as player pl
+  function as(pl, fn) { const o = player; player = pl; try { return fn(); } finally { player = o; } }
+  const nearP = (k, d) => players.filter(p => rectDist(p.x, p.y, ST[k]) < (d || 0.6));
   function newGame() {
     stations = {}; for (const k in ST) stations[k] = { board: null, queue: [], out: [], work: 0, done: false, stall: 0, cd: 0, dust: 0 };
-    player = { x: 1.8, y: 2.6, carry: null, tool: null, face: 1, walk: 0, gear: {}, moving: false };
+    players = [makePlayer(0)]; player = players[0];
     slots = freshSlots(); cats = []; yard = []; lumber = []; pile = []; drying = []; decoys = [];
   }
   const levelName = () => G.level <= 5 ? "Level " + G.level : "Endless";
   const waveName = () => G.level <= 5 ? "Wave " + G.wave + " of " + SG.WAVES_PER_LEVEL : "Wave " + G.wave;
   const recipeOpen = id => SD.RECIPES[id].round <= G.level;
 
+  // Two players: more lumber and more raiders
+  function twoCfg(c) {
+    const e = {}; for (const t in c.enemies) e[t] = Math.ceil(c.enemies[t] * 1.3);
+    return Object.assign({}, c, { lumber: c.lumber + 3, enemies: e });
+  }
   function startBuild(retry) {
     cfg = SG.waveCfg(G.level, G.wave);
+    if (G.two) cfg = twoCfg(cfg);
     phase = "build"; time = cfg.time; hearts = 3; raiders = []; rocks = []; closeups = []; closeNow = null; bin = 0; spares = [];
-    player.gear = {}; player.tool = null;
+    setPlayers(); players.forEach(p => { p.gear = {}; p.tool = null; });
     for (const k in stations) stations[k].dust = 0;
     slots.forEach((s, i) => { s.gap = GAP_ORDER.indexOf(i) < cfg.gaps; });
     const n = cfg.lumber + (G.has("cart") ? 2 : 0);
@@ -177,13 +194,25 @@
   }
 
   // ---------- Input ----------
+  // Which player a use key belongs to: Space or E (player 1); with two players, / . or right Shift is player 2
+  function useKey(e) {
+    const k = e.key.toLowerCase();
+    if (k === " " || k === "e") return 0;
+    if (G.two && players[1] && (k === "/" || k === "." || e.code === "ShiftRight")) return 1;
+    return null;
+  }
+  function use(pl) {
+    if (layoutGame && (!G.two || rectDist(pl.x, pl.y, ST.layout) < 1.4)) return markLayout();
+    as(pl, () => { const k = nearStation(); if (k) { stations[k].cd = 0; bump(k); } });
+  }
   addEventListener("keydown", e => {
     FX.unlock();
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
     if (SD.UI.onKey(e)) return;
     keys[e.key.toLowerCase()] = true;
-    if (e.key === " " && layoutGame) markLayout();
-    else if ((e.key === " " || e.key.toLowerCase() === "e") && phase === "build" && !e.repeat) { const k = nearStation(); if (k) { stations[k].cd = 0; bump(k); } }
+    if (e.key === "/" || e.key === "'") e.preventDefault();
+    const who = useKey(e);
+    if (who != null && phase === "build" && !e.repeat) use(players[who]);
     if (phase === "build" && !layoutGame) {
       const n = parseInt(e.key, 10);
       const ids = Object.keys(SD.RECIPES);
@@ -224,12 +253,19 @@
     cats.forEach((c, i) => o.push({ k: "cat" + i, x: TOWERS[c.spot].x, y: TOWERS[c.spot].y, w: 1.8, d: 1.8 }));
     return o;
   }
-  function movePlayer(dt) {
-    let sx = 0, sy = 0;
-    if (keys.arrowup || keys.w) sy -= 1; if (keys.arrowdown || keys.s) sy += 1;
-    if (keys.arrowleft || keys.a) sx -= 1; if (keys.arrowright || keys.d) sx += 1;
+  const ARROWS = ["arrowup", "arrowdown", "arrowleft", "arrowright"], WASD = ["w", "s", "a", "d"];
+  function movePlayers(dt) {
+    players.forEach((pl, i) => {
+      const sets = !G.two ? [ARROWS, WASD] : i === 0 ? [WASD] : [ARROWS];
+      let sx = 0, sy = 0;
+      for (const [u, d, l, r] of sets) { if (keys[u]) sy = -1; if (keys[d]) sy = 1; if (keys[l]) sx = -1; if (keys[r]) sx = 1; }
+      as(pl, () => movePlayer(dt, sx, sy));
+    });
+  }
+  function movePlayer(dt, sx, sy) {
+    const push = player.push;
     player.moving = (sx || sy) && !SD.UI.busy();
-    if (!player.moving) { push = { k: null, t: 0 }; return; }
+    if (!player.moving) { player.push = { k: null, t: 0 }; return; }
     const [dx, dy] = I.screenDirToTile(sx * 2, sy);
     // sawdust on the floor slows you down
     let slow = 1;
@@ -250,8 +286,8 @@
     // Walking or sliding past a station does nothing. Pushing into it until you stop uses it (or press Space).
     const stuck = Math.hypot(player.x - x0, player.y - y0) < sp * 0.3;
     const into = hx || hy, k = stuck && into && stations[into.k] ? into.k : null;
-    if (k && k === push.k) push.t += dt; else push = { k, t: 0 };
-    if (k && push.t >= PUSH_T) { bump(k); push.t = -0.35; }
+    if (k && k === push.k) push.t += dt; else player.push = { k, t: 0 };
+    if (k && player.push.t >= PUSH_T) { bump(k); player.push.t = -0.35; }
   }
   const PUSH_T = 0.2;
   // the station within reach that Space would use
@@ -260,7 +296,6 @@
     for (const k in ST) { if (!owned(k)) continue; const d = rectDist(player.x, player.y, ST[k]); if (d < bd) { bd = d; best = k; } }
     return best;
   }
-  let push = { k: null, t: 0 };
   function stPos(k, z) { const s = ST[k]; return I.toScreen(s.x + s.w / 2, s.y + s.d / 2, z == null ? s.top : z); }
   function say(k, text, col) { const p = stPos(k, ST[k].top + 30); FX.float(text, p[0], p[1], col); }
 
@@ -411,12 +446,14 @@
       const st = stations[k]; st.cd = Math.max(0, st.cd - dt);
       if (st.stall > 0) { st.stall -= dt; continue; }
       if (!PROC.includes(k) || !st.board || st.done || k === "layout") continue;
-      st.blocked = missingGear(k);
+      // gear: checked on the player nearest the station
+      const np = players.reduce((a, b) => rectDist(b.x, b.y, ST[k]) < rectDist(a.x, a.y, ST[k]) ? b : a);
+      st.blocked = as(np, () => missingGear(k));
       if (st.blocked) continue;
       const t = tool(k);
       st.clog = t.kind === "machine" && st.dust >= 1;
       if (st.clog) continue;
-      const near = rectDist(player.x, player.y, ST[k]) < 0.6 && !handsFull();
+      const near = nearP(k).some(p => !p.carry && !p.tool);
       if (present(k) && !near) continue;
       st.work += dt / jobTime(k, st.board);
       if (Math.random() < dt * 12) { const p = stPos(k); FX.emit(t.saw ? "dust" : "shaving", p[0], p[1] - 4, 1); }
@@ -428,8 +465,8 @@
     // assembly job
     if (assembling) {
       const jig = tool("assembly").kind === "machine";
-      const near = rectDist(player.x, player.y, ST.assembly) < 0.6 && !handsFull();
-      assembling.blocked = assembling.fast.kind === "brad" && !player.gear.glasses ? "glasses" : null;
+      const hands = nearP("assembly").filter(p => !p.carry && !p.tool), near = hands.length > 0;
+      assembling.blocked = assembling.fast.kind === "brad" && !(jig ? players : hands.length ? hands : players).some(p => p.gear.glasses) ? "glasses" : null;
       if (!assembling.blocked && (near || jig)) { assembling.work += dt / assembling.dur; if (Math.random() < dt * 4) S.thud(); }
       if (assembling.work >= 1) finishAssembly();
     }
@@ -495,8 +532,7 @@
     layoutGame = null;
     // leftover milled boards become spares for patching walls during the raid
     const left = pile.splice(0);
-    if (player.carry && !player.carry.ruined) left.push(player.carry);
-    player.carry = null; player.tool = null;
+    for (const pl of players) { if (pl.carry && !pl.carry.ruined) left.push(pl.carry); pl.carry = null; pl.tool = null; }
     spares = left.filter(b => !b.ruined).map(b => b.evaluate().q);
     phase = "place"; placeQ = yard.splice(0); placeSel = 0;
     if (!placeQ.length) startDefend();
@@ -840,7 +876,7 @@
     TOWERS.forEach(T => { if (T.out) items.push({ key: T.x + T.y + 0.5, draw: () => I.drawSprite(ctx, A.pad(), T.x, T.y, 0) }); });
     cats.forEach(c => { const T = TOWERS[c.spot]; items.push({ key: T.x + T.y + 1.8, draw: () => drawCat(c) }); });
     decoys.forEach(d => items.push({ key: 13.6 + d.slot * 2 + 1, draw: () => drawDecoy(d) }));
-    items.push({ key: player.x + player.y, draw: drawPlayer });
+    players.forEach(pl => items.push({ key: pl.x + pl.y, draw: () => drawPlayer(pl) }));
     raiders.forEach(r => items.push({ key: r.x + r.y, draw: () => { const p = I.toScreen(r.x, r.y, 0); SG.drawEnemy(ctx, p[0], p[1], r, clock); } }));
     items.sort((a, b) => a.key - b.key).forEach(it => it.draw());
     for (const k of rocks) {
@@ -906,9 +942,15 @@
     ctx.strokeStyle = "#b07a46"; ctx.lineWidth = 5; ctx.stroke();
     ctx.fillStyle = "#7a4a24"; ctx.beginPath(); ctx.arc(tip[0], tip[1], 8, 0, 7); ctx.fill(); ctx.strokeStyle = I.OL; ctx.lineWidth = 2.4; ctx.stroke();
   }
-  function drawPlayer() {
-    const p = I.toScreen(player.x, player.y, 0);
-    A.person(ctx, p[0], p[1], { walk: player.moving ? player.walk : 0, face: player.face, glasses: player.gear.glasses, muffs: player.gear.muffs, shirt: SD.Hook.look("shirt").col, apron: SD.Hook.look("apron").col, hat: SD.Hook.look("hat").id, hatCol: SD.Hook.look("hat").col });
+  // Player 2 wears its own colours so the two are easy to tell apart
+  const P2_LOOK = { shirt: "#8e44ad", apron: "#4a6a9a", hat: "hatCap", hatCol: "#3c8dd6" };
+  const P_COL = ["#ffd166", "#8fd3ff"];
+  function drawPlayer(player) {
+    const p = I.toScreen(player.x, player.y, 0), L = SD.Hook.look;
+    const lk = player.i === 1 ? P2_LOOK : { shirt: L("shirt").col, apron: L("apron").col, hat: L("hat").id, hatCol: L("hat").col };
+    if (player.i === 1 && lk.shirt === L("shirt").col) lk.shirt = "#d9483b";
+    A.person(ctx, p[0], p[1], Object.assign({ walk: player.moving ? player.walk : 0, face: player.face, glasses: player.gear.glasses, muffs: player.gear.muffs }, lk));
+    if (G.two) { ctx.fillStyle = P_COL[player.i]; ctx.strokeStyle = I.OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], p[1] - 78, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#3b2a1e"; ctx.font = '13px "Lilita One"'; ctx.textAlign = "center"; ctx.fillText(player.i + 1, p[0], p[1] - 73); }
     if (player.tool === "broom") A.broom(ctx, p[0] + 4 * player.face, p[1], G.has("vac"));
     if (player.carry) {
       A.boardItem(ctx, p[0], p[1] - 34, player.carry);
@@ -917,8 +959,12 @@
   }
 
   function drawOverlays() {
-    const near = phase === "build" && !layoutGame ? nearStation() : null;
-    if (phase === "build") for (const k in ST) { if (!owned(k)) continue; const s = ST[k], p = I.toScreen(s.x + s.w, s.y + s.d, 0); nameTag(ST[k].label || tool(k).name, p[0] - 4, p[1] - 4, push.k === k ? Math.max(0, push.t) / PUSH_T : k === near ? 0 : -1); }
+    const near = phase === "build" && !layoutGame ? players.map(pl => as(pl, nearStation)) : [];
+    if (phase === "build") for (const k in ST) {
+      if (!owned(k)) continue; const s = ST[k], p = I.toScreen(s.x + s.w, s.y + s.d, 0);
+      const pushing = players.find(pl => pl.push.k === k);
+      nameTag(ST[k].label || tool(k).name, p[0] - 4, p[1] - 4, pushing ? Math.max(0, pushing.push.t) / PUSH_T : near.includes(k) ? 0 : -1);
+    }
     for (const k of PROC) {
       const st = stations[k], s = ST[k];
       if (!st.board) continue;
@@ -928,13 +974,13 @@
       if (st.done) { ring(p[0], p[1], 1, "#5cd16a"); tickMark(p[0], p[1]); continue; }
       if (st.clog) { label("Clogged!", p[0], p[1], "#ff8a7a", 16); continue; }
       if (k !== "layout") ring(p[0], p[1], st.work, present(k) ? "#ffd166" : "#8fd3ff");
-      if (present(k) && k !== "layout" && rectDist(player.x, player.y, s) > 0.6) handIcon(p[0], p[1] - 22);
+      if (present(k) && k !== "layout" && !nearP(k).length) handIcon(p[0], p[1] - 22);
     }
     for (const d of drying) if (d.b.wet) { const p = stPos("dry", 84); ring(p[0], p[1], d.t, "#8fd3ff"); break; }
     if (assembling) {
       const p = stPos("assembly", 70);
       if (assembling.blocked) gearIcon(p[0], p[1] - 6, assembling.blocked);
-      else { ring(p[0], p[1], assembling.work, "#ffd166"); if (tool("assembly").kind !== "machine" && rectDist(player.x, player.y, ST.assembly) > 0.6) handIcon(p[0], p[1] - 22); }
+      else { ring(p[0], p[1], assembling.work, "#ffd166"); if (tool("assembly").kind !== "machine" && !nearP("assembly").length) handIcon(p[0], p[1] - 22); }
     }
     if (phase === "build") {
       const n = SD.RECIPES[recipe].boards, p = stPos("assembly", 64);
@@ -947,8 +993,12 @@
       }
     }
     if (phase === "place") drawTargets();
-    const g = guideTarget();
-    if (g) { const p = stPos(g, ST[g].top + 70); const b = Math.sin(clock * 6) * 5; ctx.fillStyle = "#ffd166"; ctx.strokeStyle = "#6b4a2f"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p[0] - 12, p[1] - 14 + b); ctx.lineTo(p[0] + 12, p[1] - 14 + b); ctx.lineTo(p[0], p[1] + 2 + b); ctx.closePath(); ctx.stroke(); ctx.fill(); }
+    const gs = players.map(pl => as(pl, guideTarget));
+    gs.forEach((g, i) => {
+      if (!g) return;
+      const two = G.two && gs[0] === gs[1], p = stPos(g, ST[g].top + 70); p[0] += two ? (i ? 13 : -13) : 0; p[1] = Math.max(p[1], 66);
+      const b = Math.sin(clock * 6 + i) * 5; ctx.fillStyle = P_COL[i]; ctx.strokeStyle = "#6b4a2f"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p[0] - 12, p[1] - 14 + b); ctx.lineTo(p[0] + 12, p[1] - 14 + b); ctx.lineTo(p[0], p[1] + 2 + b); ctx.closePath(); ctx.stroke(); ctx.fill();
+    });
     if (layoutGame) drawLayoutGame();
   }
   function ring(x, y, f, col) {
@@ -988,7 +1038,9 @@
     ctx.fillStyle = "#d9483b"; ctx.fillRect(tx - 2, y0 - 16, 4, 38);
     const px = x0 + layoutPos() * w;
     ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(px - 9, y0 - 30); ctx.lineTo(px + 9, y0 - 30); ctx.lineTo(px, y0 - 14); ctx.fill();
-    label("Mark it! Press Space", x0 + w / 2, y0 - 26, "#ffd166", 16);
+    let who = "Space";
+    if (G.two) { const np = players.reduce((a, b) => rectDist(b.x, b.y, ST.layout) < rectDist(a.x, a.y, ST.layout) ? b : a); who = np.i ? "/" : "E"; }
+    label("Mark it! Press " + who, x0 + w / 2, y0 - 26, "#ffd166", 16);
   }
 
   const RX = 506;
@@ -1024,7 +1076,7 @@
     if (phase === "build") {
       ctx.fillStyle = "#d9483b"; A.rr(ctx, 836, 498, 114, 34, 9); label("Raid! (Enter)", 893, 521, "#fff", 16);
       ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "rgba(60,40,20,.9)";
-      ctx.fillText("Arrows: move   Space: use   1-6: what to build   H: arrow   M: sound", 12, 528);
+      ctx.fillText(G.two ? "P1: WASD + E    P2: arrows + /    1-6: build    H: arrow" : "Arrows: move   Space: use   1-6: what to build   H: arrow   M: sound", 12, 528);
       gearRow();
     }
     if (phase === "place") drawPlaceTray();
@@ -1069,10 +1121,14 @@
     }
   }
   function gearRow() {
-    const g = player.gear, items = [["glasses", "Glasses"], ["muffs", "Muffs"], ["stick", "Push stick"]];
+    const items = [["glasses", "Glasses"], ["muffs", "Muffs"], ["stick", "Push stick"]];
     ctx.font = "800 11px Nunito, sans-serif"; ctx.textAlign = "left";
-    let x = 560;
-    for (const [k, t] of items) { ctx.fillStyle = g[k] ? "#2b8a4a" : "rgba(60,40,20,.45)"; ctx.fillText((g[k] ? "\u2713 " : "\u2013 ") + t, x, 528); x += ctx.measureText(t).width + 26; }
+    players.forEach((pl, i) => {
+      const g = pl.gear, y = G.two ? 512 + i * 16 : 528;
+      let x = 560;
+      if (G.two) { ctx.fillStyle = "rgba(60,40,20,.9)"; ctx.fillText("P" + (i + 1), x - 22, y); }
+      for (const [k, t] of items) { ctx.fillStyle = g[k] ? "#2b8a4a" : "rgba(60,40,20,.45)"; ctx.fillText((g[k] ? "\u2713 " : "\u2013 ") + t, x, y); x += ctx.measureText(t).width + 26; }
+    });
   }
   function shield(x, y, on) {
     ctx.fillStyle = on ? "#d9483b" : "rgba(255,255,255,.2)"; ctx.beginPath();
@@ -1104,7 +1160,7 @@
     const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
     if (phase === "build") {
       time -= dt; if (time <= 0) { time = 0; endBuild(false); }
-      movePlayer(dt); updateStations(dt);
+      movePlayers(dt); updateStations(dt);
       if (layoutGame) { layoutGame.t += dt; if (rectDist(player.x, player.y, ST.layout) > 1.2) { /* keep waiting */ } }
       if (stations.layout.board && !stations.layout.done && !layoutGame) startLayout();
     } else if (phase === "defend") updateDefend(dt);
@@ -1137,11 +1193,11 @@
   // Test hooks
   SD.Game = {
     state: () => ({ level: G.level, wave: G.wave, placeQ: placeQ.length, phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling, bin, drying: drying.length, mastery: G.mastery }),
-    endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y) => { player.x = x; player.y = y; },
-    bump, markLayout, tool, guide: guideTarget, hook: () => ({ stats: G.stats, badges: G.badges, daily: G.daily, looks: G.looks, days: G.days }),
+    endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y, i) => { const p = players[i || 0]; p.x = x; p.y = y; }, players: () => players, setTwo: on => { G.two = on; setPlayers(); },
+    bump: (k, i) => as(players[i || 0], () => bump(k)), markLayout, tool, guide: guideTarget, hook: () => ({ stats: G.stats, badges: G.badges, daily: G.daily, looks: G.looks, days: G.days }),
     give: (type, str, species) => yard.push({ type, species: species || "pine", str, mult: 1, fastFault: null, faults: str < 70 ? ["cup"] : [], wet: false }),
     own: (...ids) => { ids.forEach(id => { if (!G.has(id)) G.upgrades.push(id); }); bg = null; },
-    carry: o => { player.carry = new SD.Board(o); },
+    carry: (o, i) => { players[i || 0].carry = new SD.Board(o); },
     setRound: r => { G.level = r; G.wave = 1; startBuild(false); },
     setLevel: (l, w) => { G.level = l; G.wave = w || 1; slots = freshSlots(); cats = []; decoys = []; startBuild(false); },
     placeAll: () => { autoPlaceAll(); startDefend(); }, targets: () => placeQ[placeSel] ? targets(placeQ[placeSel]) : [], placeClick,
