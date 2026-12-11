@@ -5,6 +5,7 @@
   const W = 960, H = 540;
 
   // ---------- Layout ----------
+  // Stations, with aisles at least 1 tile wide so you don't brush the wrong one
   const ST = {
     rack: { x: 0, y: 1, w: 1, d: 3, top: 0, label: "Lumber" },
     scrap: { x: 0, y: 5, w: 1, d: 1, top: 30, label: "Scrap" },
@@ -12,19 +13,20 @@
     dry: { x: 0, y: 8.3, w: 1, d: 1.4, top: 56, label: "Drying rack", own: "dry" },
     jointer: { x: 2, y: 0, w: 2, d: 1, top: 40, code: "J" },
     planer: { x: 5, y: 0, w: 2, d: 1, top: 40, code: "P" },
-    dust: { x: 8.3, y: 0, w: 1, d: 1, top: 40, label: "Dust" },
-    rip: { x: 2.5, y: 4, w: 2, d: 2, top: 36, code: "R" },
-    layout: { x: 6, y: 3.5, w: 2, d: 1, top: 36, code: "L", label: "Layout" },
-    cross: { x: 6, y: 6, w: 2, d: 1, top: 36, code: "C" },
-    assembly: { x: 5, y: 8, w: 2, d: 2, top: 32, label: "Assembly" },
-    curve: { x: 2, y: 7.6, w: 2, d: 1.2, top: 34, code: "S", from: 2 },
-    drill: { x: 8.5, y: 4.6, w: 1, d: 1.2, top: 34, code: "D", from: 3 },
-    router: { x: 4.6, y: 2.2, w: 1.2, d: 1, top: 34, code: "M", from: 3 }
+    dust: { x: 8.4, y: 0, w: 1, d: 1, top: 40, label: "Dust" },
+    router: { x: 8.4, y: 2.2, w: 1.2, d: 1, top: 34, code: "M", from: 3 },
+    rip: { x: 2.4, y: 3, w: 2, d: 2, top: 36, code: "R" },
+    layout: { x: 5.6, y: 3, w: 2, d: 1, top: 36, code: "L", label: "Layout" },
+    drill: { x: 8.6, y: 4.6, w: 1, d: 1.2, top: 34, code: "D", from: 3 },
+    cross: { x: 5.6, y: 5.6, w: 2, d: 1, top: 36, code: "C" },
+    curve: { x: 2.4, y: 6.6, w: 2, d: 1.2, top: 34, code: "S", from: 2 },
+    assembly: { x: 5.4, y: 8, w: 2, d: 2, top: 32, label: "Assembly" }
   };
   const PROC = ["jointer", "planer", "rip", "layout", "cross", "curve", "drill", "router"];
   const PARTS = ["S", "D", "M"];
   const GAP_ORDER = [2, 0, 4, 1, 3];
-  const TOWERS = [{ x: 7.3, y: 1.3 }, { x: 7.5, y: 7.3 }, { x: 10.4, y: -2.4, out: true }, { x: 10.4, y: 10.4, out: true }];
+  // Tower pads outside the wall, beside the lanes
+  const TOWERS = [{ x: 10.4, y: -2.4, out: true }, { x: 12.6, y: -2.4, out: true }, { x: 14.8, y: -2.4, out: true }, { x: 10.4, y: 10.4, out: true }];
   const CODE_ST = { J: "jointer", P: "planer", R: "rip", L: "layout", C: "cross", S: "curve", D: "drill", M: "router" };
   const SG = SD.Siege;
 
@@ -172,6 +174,7 @@
     if (SD.UI.onKey(e)) return;
     keys[e.key.toLowerCase()] = true;
     if (e.key === " " && layoutGame) markLayout();
+    else if ((e.key === " " || e.key.toLowerCase() === "e") && phase === "build" && !e.repeat) { const k = nearStation(); if (k) { stations[k].cd = 0; bump(k); } }
     if (phase === "build" && !layoutGame) {
       const n = parseInt(e.key, 10);
       const ids = Object.keys(SD.RECIPES);
@@ -217,7 +220,7 @@
     if (keys.arrowup || keys.w) sy -= 1; if (keys.arrowdown || keys.s) sy += 1;
     if (keys.arrowleft || keys.a) sx -= 1; if (keys.arrowright || keys.d) sx += 1;
     player.moving = (sx || sy) && !SD.UI.busy();
-    if (!player.moving) return;
+    if (!player.moving) { push = { k: null, t: 0 }; return; }
     const [dx, dy] = I.screenDirToTile(sx * 2, sy);
     // sawdust on the floor slows you down
     let slow = 1;
@@ -230,11 +233,25 @@
       for (const s of obs) if (nx > s.x - r && nx < s.x + s.w + r && ny > s.y - r && ny < s.y + s.d + r) return s;
       return false;
     };
+    const x0 = player.x, y0 = player.y;
     const hx = tryMove(player.x + dx * sp, player.y);
-    if (hx === false) player.x += dx * sp; else if (hx) bump(hx.k);
+    if (hx === false) player.x += dx * sp;
     const hy = tryMove(player.x, player.y + dy * sp);
-    if (hy === false) player.y += dy * sp; else if (hy) bump(hy.k);
+    if (hy === false) player.y += dy * sp;
+    // Walking or sliding past a station does nothing. Pushing into it until you stop uses it (or press Space).
+    const stuck = Math.hypot(player.x - x0, player.y - y0) < sp * 0.3;
+    const into = hx || hy, k = stuck && into && stations[into.k] ? into.k : null;
+    if (k && k === push.k) push.t += dt; else push = { k, t: 0 };
+    if (k && push.t >= PUSH_T) { bump(k); push.t = -0.35; }
   }
+  const PUSH_T = 0.2;
+  // the station within reach that Space would use
+  function nearStation() {
+    let best = null, bd = 0.75;
+    for (const k in ST) { if (!owned(k)) continue; const d = rectDist(player.x, player.y, ST[k]); if (d < bd) { bd = d; best = k; } }
+    return best;
+  }
+  let push = { k: null, t: 0 };
   function stPos(k, z) { const s = ST[k]; return I.toScreen(s.x + s.w / 2, s.y + s.d / 2, z == null ? s.top : z); }
   function say(k, text, col) { const p = stPos(k, ST[k].top + 30); FX.float(text, p[0], p[1], col); }
 
@@ -884,7 +901,8 @@
   }
 
   function drawOverlays() {
-    if (phase === "build") for (const k in ST) { if (!owned(k)) continue; const s = ST[k], p = I.toScreen(s.x + s.w, s.y + s.d, 0); nameTag(ST[k].label || tool(k).name, p[0] - 4, p[1] - 4); }
+    const near = phase === "build" && !layoutGame ? nearStation() : null;
+    if (phase === "build") for (const k in ST) { if (!owned(k)) continue; const s = ST[k], p = I.toScreen(s.x + s.w, s.y + s.d, 0); nameTag(ST[k].label || tool(k).name, p[0] - 4, p[1] - 4, push.k === k ? Math.max(0, push.t) / PUSH_T : k === near ? 0 : -1); }
     for (const k of PROC) {
       const st = stations[k], s = ST[k];
       if (!st.board) continue;
@@ -934,9 +952,10 @@
     ctx.beginPath(); ctx.arc(x, y + b, 9, 0, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#6b4a2f"; ctx.fillRect(x - 4, y - 3 + b, 8, 7);
   }
-  function nameTag(t, x, y) {
+  function nameTag(t, x, y, on) {
     ctx.font = "800 11px Nunito, sans-serif"; const w = ctx.measureText(t).width + 10;
-    ctx.fillStyle = "rgba(255,247,230,.85)"; A.rr(ctx, x - w / 2, y - 12, w, 16, 6);
+    ctx.fillStyle = on >= 0 ? "#ffd166" : "rgba(255,247,230,.85)"; A.rr(ctx, x - w / 2, y - 12, w, 16, 6);
+    if (on >= 0) { ctx.strokeStyle = "#d9483b"; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 12, w, 16, 6); ctx.stroke(); ctx.fillStyle = "#d9483b"; ctx.fillRect(x - w / 2 + 3, y + 1, (w - 6) * Math.min(1, on), 3); }
     ctx.fillStyle = "#3b2a1e"; ctx.textAlign = "center"; ctx.fillText(t, x, y);
   }
   function label(t, x, y, col, size) {
@@ -989,7 +1008,7 @@
     if (phase === "build") {
       ctx.fillStyle = "#d9483b"; A.rr(ctx, 836, 498, 114, 34, 9); label("Raid! (Enter)", 893, 521, "#fff", 16);
       ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "rgba(60,40,20,.9)";
-      ctx.fillText("Arrows: move   Walk into things   1-6: what to build   H: arrow   M: sound", 12, 528);
+      ctx.fillText("Arrows: move   Space: use   1-6: what to build   H: arrow   M: sound", 12, 528);
       gearRow();
     }
     if (phase === "place") drawPlaceTray();
