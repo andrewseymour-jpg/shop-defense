@@ -60,6 +60,7 @@ button.big:focus-visible{outline:3px solid #f2c46b}
 .stars span{display:inline-block}.stars .off{color:#d8c7a6}.stars .pop{transform:scale(0);animation:pop .45s cubic-bezier(.3,1.8,.5,1) forwards}
 @keyframes pop{to{transform:scale(1)}}
 button.alt{background:#3c8dd6;box-shadow:0 4px 0 #245a8f}
+#shopTwo,#shopClass,#shopBook{font-size:17px;padding:8px 12px}
 #ovBook{z-index:5}.tabs{display:flex;gap:8px;margin:10px 0}.tabs button{font:inherit;font-weight:800;border:3px solid #e2c48e;background:#fff;border-radius:10px;padding:6px 14px;cursor:pointer;color:#3b2a1e}.tabs button.on{border-color:#d9483b;background:#ffe9d6}
 .bookGrid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 .entry{width:150px;background:#fff;border:3px solid #e2c48e;border-radius:12px;padding:8px;text-align:center}.entry canvas{width:64px;height:64px}.entry b{display:block;font-size:15px}.entry small{display:block;font-size:12px;color:#7a5a3a;line-height:1.25}
@@ -69,6 +70,13 @@ button.alt{background:#3c8dd6;box-shadow:0 4px 0 #245a8f}
 .twoKeys{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;background:#eef3f6;border:2px solid #b9cfe0;border-radius:10px;padding:6px 10px;margin:8px 0 0;font-size:14px}.twoKeys b{display:inline-block;border-radius:50%;width:22px;height:22px;line-height:22px;text-align:center;border:2px solid #2a1a10;margin-right:4px}.twoKeys .p1{background:#ffd166}.twoKeys .p2{background:#8fd3ff}
 .card.wearing{border-color:#3aa55a;background:#f0faea;cursor:default}.card.wearing .price{color:#3aa55a}
 @media (prefers-reduced-motion:reduce){.stars .pop{animation:none;transform:none}}
+.form{display:flex;gap:10px;align-items:flex-end;justify-content:center;flex-wrap:wrap;margin:12px 0}.form label{display:flex;flex-direction:column;text-align:left;font-weight:800;font-size:13px;gap:3px}
+.form input,.coop input{font:inherit;font-size:18px;padding:7px 10px;border:3px solid #e2c48e;border-radius:10px;width:150px;background:#fff;color:#3b2a1e}.form input:focus,.coop input:focus{outline:none;border-color:#d9483b}
+.err{color:#d9483b;font-weight:800;min-height:20px;margin-top:4px}.note{margin-top:10px;font-size:12px;color:#7a5a3a;background:#f5ead2;border-radius:8px;padding:5px 8px}
+.lb{max-height:190px;overflow:auto;margin:4px 0}.lb table{width:100%;border-collapse:collapse;font-size:15px}.lb td{padding:4px 8px;border-bottom:1px solid #ecdcbc;text-align:left}.lb td:first-child{width:36px;color:#b08a5a;font-weight:800}.lb td:last-child{text-align:right;font-weight:800}.lb tr.me td{background:#fff1c2}
+.coop{display:flex;gap:14px;justify-content:center;align-items:center;flex-wrap:wrap}.coop input{width:120px;text-transform:uppercase;margin-right:6px}
+#coopBanner{display:none;position:absolute;top:52px;left:50%;transform:translateX(-50%);background:rgba(40,26,14,.85);color:#ffd166;font:16px "Lilita One",sans-serif;padding:5px 14px;border-radius:10px;z-index:4;pointer-events:none}
+#ovCoop{z-index:6}
 </style>
 </head>
 <body>
@@ -78,8 +86,12 @@ button.alt{background:#3c8dd6;box-shadow:0 4px 0 #245a8f}
   <div class="ov" id="ovSum"><div class="panel" style="text-align:center;min-width:420px" id="sumBody"></div></div>
   <div class="ov" id="ovBook"><div class="panel" style="width:860px;text-align:center"><div class="row" style="justify-content:space-between;margin:0"><h2>Shop book</h2><button class="big" id="bookClose">Close</button></div><div id="bookBody"></div></div></div>
   <div class="ov" id="ovShop"><div class="panel" style="text-align:center;width:860px" id="shopBody"></div></div>
+  <div class="ov" id="ovClass"><div class="panel" style="width:640px;text-align:center" id="classBody"></div></div>
+  <div class="ov" id="ovCoop"><div class="panel" style="text-align:center;min-width:380px"><h2 id="coopText">Waiting...</h2><button class="big" id="coopLeave">Leave</button></div></div>
+  <div id="coopBanner"></div>
   <canvas id="toastCv" width="960" height="540" style="position:absolute;inset:0;pointer-events:none;z-index:10"></canvas>
 </div></div>
+<script src="js/config.js?v=1"></script>
 <script src="js/iso.js?v=4"></script>
 <script src="js/art.js?v=7"></script>
 <script src="js/art-siege.js?v=1"></script>
@@ -87,9 +99,11 @@ button.alt{background:#3c8dd6;box-shadow:0 4px 0 #245a8f}
 <script src="js/closeup.js?v=3"></script>
 <script src="js/board.js?v=4"></script>
 <script src="js/siege.js?v=1"></script>
-<script src="js/hook.js?v=1"></script>
+<script src="js/hook.js?v=2"></script>
 <script src="js/book.js?v=1"></script>
-<script src="js/ui.js?v=7"></script>
-<script src="js/game.js?v=8"></script>
+<script src="js/net.js?v=1"></script>
+<script src="js/coop.js?v=1"></script>
+<script src="js/ui.js?v=8"></script>
+<script src="js/game.js?v=9"></script>
 </body>
 </html>

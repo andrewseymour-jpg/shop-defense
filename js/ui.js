@@ -143,7 +143,7 @@
       const next = G.level, wc = SD.Siege.waveCfg(G.level, G.wave);
       const list = SD.UPGRADES.filter(u => u.round <= next);
       const lv = G.level <= 5 ? "Level " + G.level + ": " + wc.scen.name + ", wave " + G.wave : "Endless: " + wc.scen.name + ", wave " + G.wave;
-      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><div style="text-align:left"><h2>Tool store</h2><div class="dim">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div></div><div class="row" style="margin:0;gap:8px"><button class="big alt" id="shopTwo" title="Two players on one keyboard">${G.two ? "2 players" : "1 player"}</button><button class="big alt" id="shopBook">Book</button><button class="big" id="shopGo">Start</button></div></div>`;
+      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><div style="text-align:left"><h2>Tool store</h2><div class="dim">${SD.Net.session() ? "<b>" + esc(SD.Net.session().name) + "</b>, " + esc(SD.Net.session().className) + ". " : ""}Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div></div><div class="row" style="margin:0;gap:8px"><button class="big alt" id="shopTwo" title="Two players on one keyboard">${G.two ? "2 players" : "1 player"}</button><button class="big alt" id="shopClass">Class</button><button class="big alt" id="shopBook">Book</button><button class="big" id="shopGo">Start</button></div></div>`;
       const dd = SD.Hook.daily();
       if (G.two) body.insertAdjacentHTML("beforeend", `<div class="twoKeys"><span><b class="p1">P1</b> WASD to move, E to use</span><span><b class="p2">P2</b> arrows to move, / to use</span><span>Share the coins. More wood, more raiders.</span></div>`);
       if (dd) body.insertAdjacentHTML("beforeend", `<div class="daily ${G.daily.done ? "done" : ""}"><b>Daily challenge</b> ${dd.text}: ${G.daily.done ? "done!" : Math.min(G.daily.n, dd.n) + " / " + dd.n + " (+" + SD.Hook.DAILY_COINS + " coins)"}${G.days.run > 1 ? '<span class="run">Day ' + G.days.run + " in a row</span>" : ""}</div>`);
@@ -170,10 +170,11 @@
         b.onclick = () => wear(l); cards.appendChild(b);
       });
       body.appendChild(cards);
-      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopTwo").onclick = two;
-      setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } if (e.key === "2") { two(); return true; } return false; });
+      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopTwo").onclick = two; $("shopClass").onclick = klass;
+      setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } if (e.key === "2") { two(); return true; } if (e.key.toLowerCase() === "c") { klass(); return true; } return false; });
     }
     function two() { G.two = !G.two; SD.FX.S.pick(); SD.save && SD.save(); const top = body.scrollTop; render(); body.scrollTop = top; }
+    function klass() { SD.UI.classPanel(G, () => { const top = body.scrollTop; render(); body.scrollTop = top; }); }
     function book() { SD.Book.open(G, () => { const top = body.scrollTop; render(); body.scrollTop = top; }); }
     function wear(l) {
       if (G.looks.on[l.kind] === l.id) return;
@@ -191,5 +192,75 @@
     render(); show("ovShop", true);
   }
 
-  SD.UI = { fastener, summary, shop, onKey, busy: () => !!keyHandler, setKeys, getKeys: () => keyHandler, upgPic, spritePic };
+  const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // ---------- Class panel: join a class, leaderboard, play together online ----------
+  let lbSort = "best", coopMsg = "";
+  function classPanel(G, onClose) {
+    const body = $("classBody"), prev = keyHandler;
+    function close() { show("ovClass", false); setKeys(prev); SD.Coop.setStatus(null); onClose && onClose(); }
+    function render() {
+      const ses = SD.Net.session();
+      const demo = SD.Net.online ? "" : `<div class="note">Demo mode: the class list is kept in this browser only. Your teacher can connect a class server.</div>`;
+      let h = `<div class="row" style="justify-content:space-between;margin:0"><h2>${ses ? esc(ses.className) : "Join your class"}</h2><button class="big" id="classClose">Close</button></div>`;
+      if (!ses) {
+        h += `<div class="form">
+          <label>Class code<input id="jCode" maxlength="6" autocomplete="off" spellcheck="false" placeholder="ABC123"></label>
+          <label>First name<input id="jName" maxlength="20" autocomplete="off" spellcheck="false"></label>
+          <label>PIN (4 numbers)<input id="jPin" maxlength="4" inputmode="numeric" type="password" autocomplete="off"></label>
+          <button class="big" id="jGo">Join</button></div>
+          <div class="dim">Ask your teacher for the class code. Make up a PIN and remember it.</div><div class="err" id="jErr"></div>${demo}`;
+      } else {
+        h += `<div class="dim" style="text-align:left">Signed in as <b>${esc(ses.name)}</b>. <a href="#" id="signOut">Sign out</a></div>
+          <div class="tabs">${[["best", "Furthest"], ["clean", "Clean boards"], ["stopped", "Enemies stopped"], ["badges", "Badges"]].map(([k, t]) => `<button data-s="${k}" class="${lbSort === k ? "on" : ""}">${t}</button>`).join("")}</div>
+          <div id="lb" class="lb dim">Loading...</div>
+          <h3 class="shelf">Play together</h3>
+          <div class="coop"><div><button class="big alt" id="cHost">Host a game</button></div>
+            <div><input id="cCode" maxlength="4" placeholder="Room code" autocomplete="off" spellcheck="false"><button class="big alt" id="cJoin">Join</button></div></div>
+          <div class="dim" id="cStatus">${esc(coopMsg || (SD.Net.online ? "One player hosts, the other types the room code." : "Demo mode: works between two tabs of this browser."))}</div>
+          ${SD.Coop.role() ? '<button class="big" id="cLeave" style="margin-top:6px">Stop playing together</button>' : ""}${demo}`;
+      }
+      body.innerHTML = h;
+      $("classClose").onclick = close;
+      if (!ses) {
+        const go = async () => {
+          $("jErr").textContent = "";
+          try {
+            const r = await SD.Net.join($("jCode").value, $("jName").value, $("jPin").value);
+            if (r.save) { localStorage.setItem("sd_save_v1", JSON.stringify(r.save)); location.reload(); return; }
+            SD.applyClass && SD.applyClass(); SD.save && SD.save(); SD.FX.S.clean(); render();
+          } catch (e) { $("jErr").textContent = e.message; SD.FX.S.bad(); }
+        };
+        $("jGo").onclick = go; setTimeout(() => $("jCode").focus(), 50);
+        body.querySelectorAll("input").forEach(i => i.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") go(); });
+      } else {
+        $("signOut").onclick = e => {
+          e.preventDefault();
+          if (!confirm("Sign out? This computer will start a new game. Your progress stays saved in the class.")) return;
+          SD.Net.flush(); setTimeout(() => { SD.Net.signOut(); localStorage.removeItem("sd_save_v1"); location.reload(); }, 600);
+        };
+        body.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { lbSort = b.dataset.s; render(); });
+        SD.Net.leaderboard().then(list => drawBoard(list)).catch(e => { const lb = $("lb"); if (lb) lb.textContent = e.message; });
+        const st = t => { coopMsg = t; const el = $("cStatus"); if (el) el.textContent = t; };
+        SD.Coop.setStatus(st);
+        $("cHost").onclick = () => { SD.Coop.host(st); render(); };
+        $("cJoin").onclick = () => { SD.Coop.join($("cCode").value, st); render(); };
+        $("cCode").onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") $("cJoin").click(); };
+        if ($("cLeave")) $("cLeave").onclick = () => { SD.Coop.leave(); coopMsg = ""; render(); };
+      }
+    }
+    function drawBoard(list) {
+      const lb = $("lb"); if (!lb) return;
+      const k = lbSort, val = s => k === "best" ? SD.Net.bestWords(s.best) : s[k];
+      list.sort((a, b) => (b[k] || 0) - (a[k] || 0) || (a.name < b.name ? -1 : 1));
+      const rows = list.map((s, i) => ({ s, i })).filter(({ s, i }) => i < 15 || s.me);
+      lb.className = "lb";
+      lb.innerHTML = rows.length ? `<table>${rows.map(({ s, i }) => `<tr class="${s.me ? "me" : ""}"><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(val(s))}</td></tr>`).join("")}</table>` : "No one yet.";
+    }
+    render(); show("ovClass", true);
+    setKeys(e => { if (e.key === "Escape") { close(); return true; } return e.target && e.target.tagName === "INPUT" ? false : true; });
+  }
+  function closeAll() { ["ovShop", "ovSum", "ovClass", "ovBook"].forEach(id => show(id, false)); setKeys(null); }
+
+  SD.UI = { fastener, summary, shop, onKey, busy: () => !!keyHandler, setKeys, getKeys: () => keyHandler, upgPic, spritePic, classPanel, closeAll };
 })();

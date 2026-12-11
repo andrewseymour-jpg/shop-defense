@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop Defense: teacher view</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#3b2a1e;--paper:#fff7e6;--ink:#3b2a1e;--line:#e2c48e;--red:#d9483b;--blue:#3c8dd6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Nunito,system-ui,sans-serif}
+main{max-width:1180px;margin:24px auto;padding:0 16px}
+.card{background:var(--paper);border-radius:14px;padding:18px 22px;box-shadow:0 6px 0 #c9a46a;margin-bottom:18px}
+h1,h2{font-family:"Lilita One",sans-serif;font-weight:400;margin:0 0 8px}
+h1{color:#ffd166;font-size:34px;margin-bottom:14px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+label{display:flex;flex-direction:column;font-weight:800;font-size:13px;gap:3px}
+input{font:inherit;font-size:16px;padding:7px 10px;border:3px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);width:190px}
+input:focus{outline:none;border-color:var(--red)}
+button{font:18px "Lilita One",sans-serif;background:var(--red);color:#fff;border:0;border-radius:10px;padding:8px 16px;cursor:pointer;box-shadow:0 3px 0 #8e2a20}
+button.alt{background:var(--blue);box-shadow:0 3px 0 #245a8f}
+button.small{font:800 12px Nunito,sans-serif;padding:4px 8px;box-shadow:none;background:#efe0c0;color:var(--ink)}
+button.small.del{background:#f6d2cc}
+.dim{color:#7a5a3a;font-size:13px}.err{color:var(--red);font-weight:800;min-height:20px}
+.code{font:40px "Lilita One";letter-spacing:4px;color:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:6px 7px;border-bottom:1px solid #ecdcbc;text-align:left;vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#7a5a3a;cursor:pointer;white-space:nowrap;position:sticky;top:0;background:var(--paper)}
+th.sorted{color:var(--red)}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.bar{display:inline-block;height:8px;border-radius:4px;background:#3aa55a;vertical-align:middle;margin-right:6px}
+.stats{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 12px}
+.stat{background:#fff;border:2px solid var(--line);border-radius:12px;padding:8px 14px;min-width:130px}.stat b{display:block;font:26px "Lilita One"}
+.note{background:#f5ead2;border-radius:8px;padding:6px 10px;font-size:13px;margin-top:10px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Shop Defense: teacher view</h1>
+  <div class="card" id="openCard">
+    <h2>Open your class</h2>
+    <div class="row">
+      <label>Class code<input id="oCode" maxlength="6" autocomplete="off" spellcheck="false"></label>
+      <label>Teacher password<input id="oPw" type="password"></label>
+      <button id="oGo">Open</button>
+    </div>
+    <div class="err" id="oErr"></div>
+  </div>
+  <div class="card" id="newCard">
+    <h2>Make a new class</h2>
+    <div class="row">
+      <label>Class name<input id="nName" maxlength="40" placeholder="Shop 9, period 2"></label>
+      <label>Teacher password<input id="nPw" type="password" placeholder="6 or more letters"></label>
+      <button class="alt" id="nGo">Make class</button>
+    </div>
+    <div class="err" id="nErr"></div>
+    <div id="nDone" class="hidden"><p>Give your students this class code. They type it in the game's store (the <b>Class</b> button) with their first name and a 4-number PIN they make up.</p><div class="code" id="nCode"></div></div>
+    <div class="note" id="mode"></div>
+  </div>
+
+  <div id="classView" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div><h2 id="cName"></h2><div class="dim">Class code <b id="cCode"></b>. Students join with it in the game's store.</div></div>
+        <div class="row"><button class="alt" id="refresh">Refresh</button><button class="alt" id="csv">Download CSV</button><button id="close">Close class</button></div>
+      </div>
+      <div class="stats" id="sum"></div>
+      <div style="max-height:60vh;overflow:auto"><table id="tbl"></table></div>
+      <p class="dim">Furthest: the level and wave reached. Board quality: the average of every board brought to assembly (100 = milled in the right order with no faults). Hand skills: steps done by hand or with a power tool the student ran, before any automation. Safe starts: rounds with gear on in the first 10 seconds.</p>
+    </div>
+    <div class="card">
+      <h2>Level goal</h2>
+      <p class="dim" style="margin-top:0">At the end of each level (three waves), students need these averages to move on. If not, they play the level again and keep their coins and tools.</p>
+      <div class="row">
+        <label>Average stars (1 to 3)<input id="gStars" type="number" min="1" max="3" step="0.5"></label>
+        <label>Average board quality (0 to 100)<input id="gQual" type="number" min="0" max="100" step="5"></label>
+        <button id="gSave">Save goal</button>
+      </div>
+      <div class="err" id="gMsg"></div>
+    </div>
+  </div>
+</main>
+<script src="js/config.js?v=1"></script>
+<script>window.SD = window.SD || {};</script>
+<script src="js/net.js?v=1"></script>
+<script src="js/teacher.js?v=1"></script>
+</body>
+</html>

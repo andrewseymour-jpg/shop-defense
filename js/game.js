@@ -40,8 +40,8 @@
   let slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [], spares = [];
   let cfg = null, placeSel = 0, endNote = null;
   let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
-  let player, players = [], stations, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
-  let layoutGame = null, keys = {}, bg = null, placeQ = [], firstBoard = true, roundStartCoins = 0;
+  let player, players = [], stations, coopStash = null, remote = null, guest = null, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
+  let raiderId = 0, layoutGame = null, keys = {}, bg = null, placeQ = [], firstBoard = true, roundStartCoins = 0;
 
   function load() {
     try {
@@ -50,11 +50,24 @@
         level: s.level || Math.min(5, (s.round || 0) + 1), wave: s.wave || 1, lvl: s.lvl || { stars: [], q: [] },
         mastery: Object.assign({ J: 0, P: 0, R: 0, L: 0, A: 0, S: 0, D: 0, M: 0 }, s.mastery),
         stats: s.stats, badges: s.badges, looks: s.looks, days: s.days, daily: s.daily });
+      if (G.best > 0 && G.best < 1000) G.best = Math.floor(G.best / 10) * 1000 + G.best % 10; // old saves: level * 10 + wave
       return !!s;
     } catch (e) { return false; }
   }
-  function save(done) {
-    try { localStorage.setItem("sd_save_v1", JSON.stringify({ round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, two: G.two, seen: G.seen, best: G.best, mastery: G.mastery, stats: G.stats, badges: G.badges, looks: G.looks, days: G.days, daily: G.daily })); } catch (e) { }
+  function saveData() {
+    const d = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, two: G.two, seen: G.seen, best: G.best, mastery: G.mastery, stats: G.stats, badges: G.badges, looks: G.looks, days: G.days, daily: G.daily };
+    return coopStash ? Object.assign(d, coopStash) : d; // a co-op guest keeps their own progress
+  }
+  function save() {
+    const d = saveData();
+    try { localStorage.setItem("sd_save_v1", JSON.stringify(d)); } catch (e) { }
+    if (SD.Net) SD.Net.push(d);
+  }
+  // Class settings from the teacher (level goal)
+  function applyClass() {
+    const se = SD.Net && SD.Net.session() && SD.Net.session().settings;
+    if (se && se.goalStars) SG.GOAL.stars = +se.goalStars;
+    if (se && se.goalQuality != null && se.goalQuality !== "") SG.GOAL.quality = +se.goalQuality;
   }
 
   // ---------- Tools: what is at each station right now ----------
@@ -118,14 +131,22 @@
   // Players: one, or two on one keyboard (G.two). `player` points at the one acting right now.
   const START = [[1.8, 2.6], [1.8, 5.7]];
   function makePlayer(i) { return { i, x: START[i][0], y: START[i][1], carry: null, tool: null, face: 1, walk: 0, gear: {}, moving: false, push: { k: null, t: 0 } }; }
+  const twoOn = () => G.two || !!remote || !!guest;
   function setPlayers() {
-    if (G.two && players.length < 2) players.push(makePlayer(1));
-    if (!G.two && players.length > 1) { const p2 = players.pop(); if (p2.carry && !p2.carry.ruined) lumber.unshift(p2.carry); }
+    if (twoOn() && players.length < 2) players.push(makePlayer(1));
+    if (!twoOn() && players.length > 1) { const p2 = players.pop(); if (p2.carry && !p2.carry.ruined) lumber.unshift(p2.carry); }
     player = players[0];
   }
   // run fn as player pl
   function as(pl, fn) { const o = player; player = pl; try { return fn(); } finally { player = o; } }
   const nearP = (k, d) => players.filter(p => rectDist(p.x, p.y, ST[k]) < (d || 0.6));
+  // Badge and daily events. With an online friend, their own actions count for them; stops, patches and waves count for both.
+  const SHARED = ["stop", "patch", "wave"];
+  function hev(name, data) {
+    if (remote && player === players[1] && !SHARED.includes(name)) { SD.Coop.send("hook", [name, data]); return; }
+    SD.Hook.ev(name, data);
+    if (remote && SHARED.includes(name)) SD.Coop.send("hook", [name, data]);
+  }
   function newGame() {
     stations = {}; for (const k in ST) stations[k] = { board: null, queue: [], out: [], work: 0, done: false, stall: 0, cd: 0, dust: 0 };
     players = [makePlayer(0)]; player = players[0];
@@ -142,9 +163,9 @@
   }
   function startBuild(retry) {
     cfg = SG.waveCfg(G.level, G.wave);
-    if (G.two) cfg = twoCfg(cfg);
+    if (twoOn()) cfg = twoCfg(cfg);
     phase = "build"; time = cfg.time; hearts = 3; raiders = []; rocks = []; closeups = []; closeNow = null; bin = 0; spares = [];
-    setPlayers(); players.forEach(p => { p.gear = {}; p.tool = null; });
+    setPlayers(); players.forEach(p => { p.gear = {}; p.tool = null; p.gearDone = false; });
     for (const k in stations) stations[k].dust = 0;
     slots.forEach((s, i) => { s.gap = GAP_ORDER.indexOf(i) < cfg.gaps; });
     const n = cfg.lumber + (G.has("cart") ? 2 : 0);
@@ -198,11 +219,15 @@
   function useKey(e) {
     const k = e.key.toLowerCase();
     if (k === " " || k === "e") return 0;
-    if (G.two && players[1] && (k === "/" || k === "." || e.code === "ShiftRight")) return 1;
+    if (G.two && !remote && players[1] && (k === "/" || k === "." || e.code === "ShiftRight")) return 1;
     return null;
   }
   function use(pl) {
-    if (layoutGame && (!G.two || rectDist(pl.x, pl.y, ST.layout) < 1.4)) return markLayout();
+    if (guest) { // online friend: tell the host what to use
+      if (layoutGame && rectDist(pl.x, pl.y, ST.layout) < 1.4) return SD.Coop.send("in", { mark: 1 });
+      const k = as(pl, nearStation); if (k) SD.Coop.send("in", { bump: k }); return;
+    }
+    if (layoutGame && (!twoOn() || rectDist(pl.x, pl.y, ST.layout) < 1.4)) return markLayout();
     as(pl, () => { const k = nearStation(); if (k) { stations[k].cd = 0; bump(k); } });
   }
   addEventListener("keydown", e => {
@@ -212,7 +237,8 @@
     keys[e.key.toLowerCase()] = true;
     if (e.key === "/" || e.key === "'") e.preventDefault();
     const who = useKey(e);
-    if (who != null && phase === "build" && !e.repeat) use(players[who]);
+    if (who != null && phase === "build" && !e.repeat) use(players[guest ? 1 : who]);
+    if (guest) { guestKey(e); return; }
     if (phase === "build" && !layoutGame) {
       const n = parseInt(e.key, 10);
       const ids = Object.keys(SD.RECIPES);
@@ -234,6 +260,7 @@
   cv.addEventListener("pointerdown", e => {
     FX.unlock();
     const r = cv.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height;
+    if (guest) { guestClick(mx, my); return; }
     if (layoutGame) { markLayout(); return; }
     if (phase === "build" && my < 48) {
       Object.keys(SD.RECIPES).forEach((id, i) => { const x = RX + i * 74; if (mx > x && mx < x + 70 && recipeOpen(id)) { recipe = id; S.tick(); } });
@@ -256,7 +283,9 @@
   const ARROWS = ["arrowup", "arrowdown", "arrowleft", "arrowright"], WASD = ["w", "s", "a", "d"];
   function movePlayers(dt) {
     players.forEach((pl, i) => {
-      const sets = !G.two ? [ARROWS, WASD] : i === 0 ? [WASD] : [ARROWS];
+      if (i === 1 && remote) return; // moved by the online friend
+      if (guest && i === 0) return;
+      const sets = !G.two || remote || guest ? [ARROWS, WASD] : i === 0 ? [WASD] : [ARROWS];
       let sx = 0, sy = 0;
       for (const [u, d, l, r] of sets) { if (keys[u]) sy = -1; if (keys[d]) sy = 1; if (keys[l]) sx = -1; if (keys[r]) sx = 1; }
       as(pl, () => movePlayer(dt, sx, sy));
@@ -287,7 +316,7 @@
     const stuck = Math.hypot(player.x - x0, player.y - y0) < sp * 0.3;
     const into = hx || hy, k = stuck && into && stations[into.k] ? into.k : null;
     if (k && k === push.k) push.t += dt; else player.push = { k, t: 0 };
-    if (k && player.push.t >= PUSH_T) { bump(k); player.push.t = -0.35; }
+    if (k && player.push.t >= PUSH_T) { if (guest) SD.Coop.send("in", { bump: k }); else bump(k); player.push.t = -0.35; }
   }
   const PUSH_T = 0.2;
   // the station within reach that Space would use
@@ -323,7 +352,7 @@
       const g = player.gear;
       if (g.glasses && g.muffs && g.stick) return say(k, "All set");
       Object.assign(g, { glasses: true, muffs: true, stick: true }); S.clean();
-      if (!roundStats.gear) { roundStats.gear = true; SD.Hook.ev("gear", { t: (performance.now() - roundStats.t0) / 1000 }); } say(k, "Gear on", "#ffd166"); return;
+      if (!player.gearDone) { player.gearDone = true; hev("gear", { t: (performance.now() - roundStats.t0) / 1000 }); } say(k, "Gear on", "#ffd166"); return;
     }
     if (k === "dry") return dryRack();
     if (k === "assembly") {
@@ -331,8 +360,8 @@
       if (c.ruined) return say(k, "Ruined. Scrap it", "#ff8a7a");
       pile.push(c); player.carry = null; S.drop();
       const ev = c.evaluate(), p = stPos(k, 60);
-      G.lvl.q.push(ev.q);
-      if (ev.q >= 90) { streak++; roundStats.clean++; addCoins(2 + Math.min(streak, 5), p[0], p[1]); FX.float(streak > 1 ? "Clean! x" + streak : "Clean!", p[0], p[1] - 20, "#ffd166", 24); S.clean(); SD.Hook.ev("clean", { streak }); if (streak >= 5) FX.confetti(14); }
+      G.lvl.q.push(ev.q); hev("board", { q: ev.q });
+      if (ev.q >= 90) { streak++; roundStats.clean++; addCoins(2 + Math.min(streak, 5), p[0], p[1]); FX.float(streak > 1 ? "Clean! x" + streak : "Clean!", p[0], p[1] - 20, "#ffd166", 24); S.clean(); hev("clean", { streak }); if (streak >= 5) FX.confetti(14); }
       else { streak = 0; FX.float("Quality " + ev.q, p[0], p[1] - 20, ev.q >= 70 ? "#fff" : "#ff8a7a"); }
       checkAssembly(); return;
     }
@@ -361,7 +390,7 @@
     const vac = G.has("vac");
     st.dust = Math.max(0, st.dust - (vac ? 1.5 : 0.5));
     FX.emit("dust", p[0], p[1] + 10, vac ? 4 : 8); vac ? S.plane() : S.sweep();
-    if (st.dust <= 0.05) { st.dust = 0; say(k, "Clean!", "#bff0c0"); SD.Hook.ev("sweep"); }
+    if (st.dust <= 0.05) { st.dust = 0; say(k, "Clean!", "#bff0c0"); hev("sweep"); }
   }
   function dustStation() {
     const k = "dust";
@@ -517,7 +546,7 @@
     const def = { type: a.recipe, species, str: Math.max(5, str2), mult: a.fast.mult(hard, drill), fastFault: a.fast.fault(hard, drill), faults, wet: a.boards.some(b => b.wet) };
     yard.push(def); G.mastery.A++;
     if (drill || G.has("brad") || G.has("jig")) roundStats.power = true;
-    SD.Hook.ev("built", { str: def.str, glue: !!a.fast.glue, screw: a.fast.kind === "screw" });
+    hev("built", { str: def.str, glue: !!a.fast.glue, screw: a.fast.kind === "screw" });
     const p = stPos("assembly", 50);
     FX.emit("dust", p[0], p[1], 10); FX.addShake(3); S.thud();
     FX.float(SD.RECIPES[a.recipe].name + " built", p[0], p[1] - 30, "#fff", 22);
@@ -616,7 +645,7 @@
     if (!L || L.hp >= L.max * 0.95) return;
     if (!spares.length) { const p = I.toScreen(10.2, s.i * 2 + 1, 70); FX.float("No spare boards", p[0], p[1], "#ff8a7a", 16); S.bad(); return; }
     spares.sort((a, b) => b - a); const q = spares.shift();
-    L.hp = Math.min(L.max, L.hp + L.max * (0.15 + q / 350)); roundStats.patched++; SD.Hook.ev("patch");
+    L.hp = Math.min(L.max, L.hp + L.max * (0.15 + q / 350)); roundStats.patched++; hev("patch");
     const p = I.toScreen(10.2, s.i * 2 + 1, 50);
     FX.emit("plank", p[0], p[1], 2); FX.float("Patched!", p[0], p[1] - 20, "#bff0c0", 18); S.thud();
   }
@@ -626,7 +655,7 @@
     const E = SG.ENEMY;
     while (spawnQ.length && spawnQ[0].at <= defendT) {
       const q = spawnQ.shift(), d = E[q.type];
-      raiders.push({ type: q.type, big: q.type === "big", x: 18.5, y: q.slot * 2 + 0.6 + Math.random() * 0.8, slot: q.slot, hp: d.hp, walk: Math.random() * 6, state: "walk", pat: d.pat, hit: 0, dizzy: 0, flee: false, climbT: 0, shots: d.shots || 0, t: 0, arm: 0 });
+      raiders.push({ id: ++raiderId, type: q.type, big: q.type === "big", x: 18.5, y: q.slot * 2 + 0.6 + Math.random() * 0.8, slot: q.slot, hp: d.hp, walk: Math.random() * 6, state: "walk", pat: d.pat, hit: 0, dizzy: 0, flee: false, climbT: 0, shots: d.shots || 0, t: 0, arm: 0 });
     }
     // wet wood warps partway through (more in the rain)
     if (!warpDone && defendT > 8) {
@@ -747,7 +776,7 @@
     roundStats.stopped++;
     const p = I.toScreen(r.x, r.y, 40);
     FX.float(byRock ? (r.type === "ram" || r.type === "siege" || r.type === "ecat" ? "Smashed!" : "Bonk!") : "Ran off", p[0], p[1], "#ffd166", byRock ? 22 : 16);
-    addCoins(SG.ENEMY[r.type].coins, p[0], p[1]); S.bonk(); SD.Hook.ev("stop", { type: r.type });
+    addCoins(SG.ENEMY[r.type].coins, p[0], p[1]); S.bonk(); hev("stop", { type: r.type });
   }
   function breakLayer(s, L) {
     s.layers.splice(s.layers.indexOf(L), 1); roundStats.broke++;
@@ -787,9 +816,9 @@
     if (lost) note = "You keep your coins. Build stronger and try again.";
     let resetFort = false;
     if (!lost) {
-      SD.Hook.ev("wave", { stars, power: roundStats.power, level: G.level, wave: G.wave });
+      hev("wave", { stars, power: roundStats.power, level: G.level, wave: G.wave });
       G.round++; G.lvl.stars.push(stars);
-      G.best = Math.max(G.best, G.level * 10 + G.wave);
+      G.best = Math.max(G.best, G.level * 1000 + G.wave);
       if (G.level > 5) G.wave++;
       else if (G.wave < SG.WAVES_PER_LEVEL) G.wave++;
       else {
@@ -805,6 +834,7 @@
       }
       save();
     }
+    if (remote) SD.Coop.send("result", { lost, stars, coins: G.coins - roundStartCoins, title: lost ? "They got in!" : "Wave held!" });
     if (!lost) { FX.confetti(goal && goal.pass ? 120 : stars === 3 ? 70 : 35); S[goal && goal.pass ? "fanfare" : "cheer"](); }
     const daily = SD.Hook.daily(), dl = daily && { text: daily.text, n: Math.min(G.daily.n, daily.n), of: daily.n, done: G.daily.done, coins: SD.Hook.DAILY_COINS };
     setTimeout(() => SD.UI.summary({ title: title || (lost ? "They got in!" : levelName() + ", wave " + (G.level > 5 ? G.wave - 1 : G.wave === 1 ? SG.WAVES_PER_LEVEL : G.wave - 1) + " held!"), lost, stars, lines, note, goal, daily: dl }, () => {
@@ -947,10 +977,11 @@
   const P_COL = ["#ffd166", "#8fd3ff"];
   function drawPlayer(player) {
     const p = I.toScreen(player.x, player.y, 0), L = SD.Hook.look;
-    const lk = player.i === 1 ? P2_LOOK : { shirt: L("shirt").col, apron: L("apron").col, hat: L("hat").id, hatCol: L("hat").col };
-    if (player.i === 1 && lk.shirt === L("shirt").col) lk.shirt = "#d9483b";
+    const lk = Object.assign({}, player.look || (player.i === 1 ? P2_LOOK : { shirt: L("shirt").col, apron: L("apron").col, hat: L("hat").id, hatCol: L("hat").col }));
+    const other = players[1 - player.i];
+    if (player.i === 1 && other && lk.shirt === (other.look ? other.look.shirt : L("shirt").col)) lk.shirt = "#d9483b";
     A.person(ctx, p[0], p[1], Object.assign({ walk: player.moving ? player.walk : 0, face: player.face, glasses: player.gear.glasses, muffs: player.gear.muffs }, lk));
-    if (G.two) { ctx.fillStyle = P_COL[player.i]; ctx.strokeStyle = I.OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], p[1] - 78, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#3b2a1e"; ctx.font = '13px "Lilita One"'; ctx.textAlign = "center"; ctx.fillText(player.i + 1, p[0], p[1] - 73); }
+    if (twoOn()) { ctx.fillStyle = P_COL[player.i]; ctx.strokeStyle = I.OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], p[1] - 78, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#3b2a1e"; ctx.font = '13px "Lilita One"'; ctx.textAlign = "center"; ctx.fillText(player.i + 1, p[0], p[1] - 73); }
     if (player.tool === "broom") A.broom(ctx, p[0] + 4 * player.face, p[1], G.has("vac"));
     if (player.carry) {
       A.boardItem(ctx, p[0], p[1] - 34, player.carry);
@@ -996,7 +1027,7 @@
     const gs = players.map(pl => as(pl, guideTarget));
     gs.forEach((g, i) => {
       if (!g) return;
-      const two = G.two && gs[0] === gs[1], p = stPos(g, ST[g].top + 70); p[0] += two ? (i ? 13 : -13) : 0; p[1] = Math.max(p[1], 66);
+      const two = twoOn() && gs[0] === gs[1], p = stPos(g, ST[g].top + 70); p[0] += two ? (i ? 13 : -13) : 0; p[1] = Math.max(p[1], 66);
       const b = Math.sin(clock * 6 + i) * 5; ctx.fillStyle = P_COL[i]; ctx.strokeStyle = "#6b4a2f"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p[0] - 12, p[1] - 14 + b); ctx.lineTo(p[0] + 12, p[1] - 14 + b); ctx.lineTo(p[0], p[1] + 2 + b); ctx.closePath(); ctx.stroke(); ctx.fill();
     });
     if (layoutGame) drawLayoutGame();
@@ -1039,7 +1070,7 @@
     const px = x0 + layoutPos() * w;
     ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(px - 9, y0 - 30); ctx.lineTo(px + 9, y0 - 30); ctx.lineTo(px, y0 - 14); ctx.fill();
     let who = "Space";
-    if (G.two) { const np = players.reduce((a, b) => rectDist(b.x, b.y, ST.layout) < rectDist(a.x, a.y, ST.layout) ? b : a); who = np.i ? "/" : "E"; }
+    if (G.two && !remote && !guest) { const np = players.reduce((a, b) => rectDist(b.x, b.y, ST.layout) < rectDist(a.x, a.y, ST.layout) ? b : a); who = np.i ? "/" : "E"; }
     label("Mark it! Press " + who, x0 + w / 2, y0 - 26, "#ffd166", 16);
   }
 
@@ -1076,7 +1107,7 @@
     if (phase === "build") {
       ctx.fillStyle = "#d9483b"; A.rr(ctx, 836, 498, 114, 34, 9); label("Raid! (Enter)", 893, 521, "#fff", 16);
       ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "rgba(60,40,20,.9)";
-      ctx.fillText(G.two ? "P1: WASD + E    P2: arrows + /    1-6: build    H: arrow" : "Arrows: move   Space: use   1-6: what to build   H: arrow   M: sound", 12, 528);
+      ctx.fillText(guest ? "You are player 2.   Arrows: move   Space: use   1-6: build   Enter: raid" : remote ? "Online with " + remote.name + ".   Arrows: move   Space: use   1-6: build" : G.two ? "P1: WASD + E    P2: arrows + /    1-6: build    H: arrow" : "Arrows: move   Space: use   1-6: what to build   H: arrow   M: sound", 12, 528);
       gearRow();
     }
     if (phase === "place") drawPlaceTray();
@@ -1124,9 +1155,9 @@
     const items = [["glasses", "Glasses"], ["muffs", "Muffs"], ["stick", "Push stick"]];
     ctx.font = "800 11px Nunito, sans-serif"; ctx.textAlign = "left";
     players.forEach((pl, i) => {
-      const g = pl.gear, y = G.two ? 512 + i * 16 : 528;
+      const g = pl.gear, y = twoOn() ? 512 + i * 16 : 528;
       let x = 560;
-      if (G.two) { ctx.fillStyle = "rgba(60,40,20,.9)"; ctx.fillText("P" + (i + 1), x - 22, y); }
+      if (twoOn()) { ctx.fillStyle = "rgba(60,40,20,.9)"; ctx.fillText("P" + (i + 1), x - 22, y); }
       for (const [k, t] of items) { ctx.fillStyle = g[k] ? "#2b8a4a" : "rgba(60,40,20,.45)"; ctx.fillText((g[k] ? "\u2713 " : "\u2013 ") + t, x, y); x += ctx.measureText(t).width + 26; }
     });
   }
@@ -1158,7 +1189,8 @@
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
-    if (phase === "build") {
+    if (guest) guestFrame(dt);
+    else if (phase === "build") {
       time -= dt; if (time <= 0) { time = 0; endBuild(false); }
       movePlayers(dt); updateStations(dt);
       if (layoutGame) { layoutGame.t += dt; if (rectDist(player.x, player.y, ST.layout) > 1.2) { /* keep waiting */ } }
@@ -1184,15 +1216,123 @@
   // ---------- Start: no menu, straight into the shop ----------
   newGame();
   const had = load();
-  SD.Hook.init(G); save(); SD.save = save;
+  SD.Hook.init(G); applyClass(); save(); SD.save = save; SD.applyClass = applyClass;
   cfg = SG.waveCfg(G.level, G.wave);
   if (had) { firstBoard = false; phase = "shop"; SD.UI.shop(G, () => startBuild(false)); }
   else startBuild(false);
   requestAnimationFrame(frame);
 
+  // ---------- Online co-op (SD.Coop carries the messages) ----------
+  // Host: runs the game, player 2 is the friend. It sends a snapshot of the world several times a second.
+  // Guest: shows the snapshots, moves its own player 2 here and sends its position and actions.
+  const plain = b => b ? Object.assign({}, b) : null;
+  function snap() {
+    const st = {};
+    for (const k in stations) { const x = stations[k]; st[k] = { board: plain(x.board), queue: x.queue.map(plain), out: x.out.map(plain), work: x.work, done: x.done, stall: x.stall, dust: x.dust, blocked: x.blocked, clog: x.clog }; }
+    return {
+      ph: phase, time, hearts, recipe, bin, level: G.level, wave: G.wave, coins: G.coins, up: G.upgrades, lumber: lumber.length, spawn: spawnQ.length,
+      pl: players.map(p => ({ x: p.x, y: p.y, face: p.face, walk: p.walk, moving: p.moving, carry: plain(p.carry), tool: p.tool, gear: p.gear, look: p.look })),
+      st, pile: pile.map(plain), yard, slots, cats, decoys, spares, placeQ, placeSel, raiders,
+      rocks: rocks.map(k => Object.assign({}, k, { target: null })), drying: drying.map(d => ({ b: plain(d.b), t: d.t })),
+      asm: assembling && { recipe: assembling.recipe, work: assembling.work, dur: assembling.dur, blocked: assembling.blocked, boards: assembling.boards.map(plain), fast: assembling.fast.id },
+      lay: layoutGame, bn: banner && { text: banner.text, sub: banner.sub }, close: closeNow && closeNow.kind, busy: SD.UI.busy(), fx: SD.Coop.takeFx()
+    };
+  }
+  let lastSnapKey = "", lastBanner = "", lastSend = 0, lastPos = "";
+  const revive = o => o ? new SD.Board(o) : null;
+  function applySnap(s) {
+    const key = s.level + "/" + s.wave + "/" + s.up.length;
+    G.level = s.level; G.wave = s.wave; G.upgrades = s.up; G.coins = s.coins;
+    if (key !== lastSnapKey) { lastSnapKey = key; cfg = twoCfg(SG.waveCfg(G.level, G.wave)); bg = null; }
+    phase = s.ph; time = s.time; hearts = s.hearts; recipe = s.recipe; bin = s.bin;
+    lumber = new Array(s.lumber).fill(null); spawnQ = new Array(s.spawn).fill(null);
+    setPlayers();
+    s.pl.forEach((q, i) => {
+      const p = players[i]; if (!p) return;
+      Object.assign(p, { carry: revive(q.carry), tool: q.tool, gear: q.gear, look: q.look });
+      if (i === 0) Object.assign(p, { tx: q.x, ty: q.y, face: q.face, walk: q.walk, moving: q.moving });
+    });
+    for (const k in s.st) { const q = s.st[k]; Object.assign(stations[k], q, { board: revive(q.board), queue: q.queue.map(revive), out: q.out.map(revive) }); }
+    pile = s.pile.map(revive); yard = s.yard; slots = s.slots; cats = s.cats; decoys = s.decoys; spares = s.spares; placeQ = s.placeQ; placeSel = s.placeSel;
+    const old = {}; raiders.forEach(r => { old[r.id] = r; });
+    raiders = s.raiders.map(r => { const o = old[r.id]; r.tx = r.x; r.ty = r.y; if (o) { r.x = o.x; r.y = o.y; } return r; });
+    rocks = s.rocks; drying = s.drying.map(d => ({ b: revive(d.b), t: d.t }));
+    assembling = s.asm && Object.assign({}, s.asm, { boards: s.asm.boards.map(revive), fast: SD.FASTENERS.find(f => f.id === s.asm.fast) });
+    if (s.lay) { if (!layoutGame || Math.abs(layoutGame.t - s.lay.t) > 0.3) layoutGame = s.lay; else Object.assign(layoutGame, { target: s.lay.target, len: s.lay.len }); } else layoutGame = null;
+    const bk = s.bn ? s.bn.text + s.bn.sub : "";
+    if (bk && bk !== lastBanner) banner = { text: s.bn.text, sub: s.bn.sub, t: 0 };
+    lastBanner = bk;
+    if (s.close && (!closeNow || closeNow.kind !== s.close)) { closeNow = { kind: s.close, t: 0 }; SD.Closeup.card(cc, s.close, 300, 146); }
+    hostBusy = s.busy;
+    SD.Coop.playFx(s.fx);
+  }
+  let hostBusy = false;
+  function guestFrame(dt) {
+    const me = players[1];
+    if (me && (phase === "build")) {
+      as(me, () => { const sets = [ARROWS, WASD]; let sx = 0, sy = 0; for (const [u, d, l, r] of sets) { if (keys[u]) sy = -1; if (keys[d]) sy = 1; if (keys[l]) sx = -1; if (keys[r]) sx = 1; } movePlayer(dt, sx, sy); });
+      const now = performance.now();
+      const pos = [+me.x.toFixed(3), +me.y.toFixed(3), me.face, me.moving ? 1 : 0, +me.walk.toFixed(2)], key = pos.slice(0, 4).join();
+      if (now - lastSend > 1000 / ((SD.CONFIG && SD.CONFIG.coopHz) || 8) && key !== lastPos) { lastSend = now; lastPos = key; SD.Coop.send("in", { pos }); }
+    }
+    if (phase === "build") time = Math.max(0, time - dt);
+    if (layoutGame) layoutGame.t += dt;
+    const k = Math.min(1, dt * 10), p0 = players[0];
+    if (p0 && p0.tx != null) { p0.x += (p0.tx - p0.x) * k; p0.y += (p0.ty - p0.y) * k; if (p0.moving) p0.walk += dt * 14; }
+    for (const r of raiders) if (r.tx != null) { r.x += (r.tx - r.x) * k; r.y += (r.ty - r.y) * k; r.walk += dt * 8; }
+  }
+  function guestKey(e) {
+    const n = parseInt(e.key, 10), ids = Object.keys(SD.RECIPES);
+    if (phase === "build" && n >= 1 && n <= ids.length) SD.Coop.send("in", { recipe: ids[n - 1] });
+    if (phase === "defend" && n >= 1 && n <= 5) SD.Coop.send("in", { patch: n });
+    if (e.key === "Enter" && (phase === "build" || phase === "place")) SD.Coop.send("in", { raid: 1 });
+  }
+  function guestClick(mx, my) {
+    if (layoutGame) return SD.Coop.send("in", { mark: 1 });
+    if (phase === "build" && my < 48) Object.keys(SD.RECIPES).forEach((id, i) => { const x = RX + i * 74; if (mx > x && mx < x + 70) SD.Coop.send("in", { recipe: id }); });
+    if (phase === "build" && mx > 830 && my > 492) SD.Coop.send("in", { raid: 1 });
+    if (phase === "defend") laneSlots().forEach((s, i) => { const p = I.toScreen(10.2, s.i * 2 + 1, 40); if (Math.hypot(mx - p[0], my - p[1]) < 40) SD.Coop.send("in", { patch: i + 1 }); });
+  }
+  // Host: the friend's position and actions
+  function remoteIn(m) {
+    if (!remote) return;
+    remote.last = performance.now();
+    const p2 = players[1];
+    if (m.pos && p2) { [p2.x, p2.y, p2.face] = m.pos; p2.moving = !!m.pos[3]; p2.walk = m.pos[4]; }
+    if (phase === "build") {
+      if (m.bump && stations[m.bump] && p2) { stations[m.bump].cd = 0; as(p2, () => bump(m.bump)); }
+      if (m.mark && layoutGame) markLayout();
+      if (m.recipe && SD.RECIPES[m.recipe] && recipeOpen(m.recipe)) { recipe = m.recipe; S.tick(); }
+      if (m.raid) endBuild(true);
+    } else if (phase === "place" && m.raid) { autoPlaceAll(); startDefend(); }
+    else if (phase === "defend" && m.patch) patch(laneSlots()[m.patch - 1]);
+  }
+  function remoteTick(now) {
+    const hz = phase === "shop" || phase === "summary" ? 1 : ((SD.CONFIG && SD.CONFIG.coopHz) || 8);
+    if (now - lastSend > 1000 / hz) { lastSend = now; SD.Coop.send("snap", snap()); }
+    if (now - remote.last > 10000) { SD.Hook.toast(remote.name + " left", "Back to one player", "streak"); remote = null; }
+  }
+  // On its own timer, so a host tab in the background still keeps its friend connected
+  setInterval(() => { if (remote) remoteTick(performance.now()); }, 40);
+  function startHost(info) {
+    remote = { name: info.name || "Player 2", last: performance.now() };
+    setPlayers(); if (players[1]) players[1].look = info.look;
+    players[0].look = myLook();
+  }
+  function myLook() { const L = SD.Hook.look; return { shirt: L("shirt").col, apron: L("apron").col, hat: L("hat").id, hatCol: L("hat").col }; }
+  function startGuest() {
+    coopStash = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades.slice(), two: G.two, seen: G.seen, best: G.best, mastery: G.mastery };
+    guest = {}; remote = null; setPlayers();
+    players[1].x = START[1][0]; players[1].y = START[1][1];
+  }
+  // Guest: a wave ended on the host. Coins earned go into the guest's own save.
+  function guestResult(m) { if (coopStash && !m.lost) { coopStash.coins += m.coins; } save(); }
+
   // Test hooks
   SD.Game = {
     state: () => ({ level: G.level, wave: G.wave, placeQ: placeQ.length, phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling, bin, drying: drying.length, mastery: G.mastery }),
+    snap, applySnap, startHost, startGuest, remoteIn, guestResult, myLook, coop: () => ({ remote: !!remote, guest: !!guest, phase, busy: hostBusy }),
+    stopHost: () => { remote = null; },
     endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y, i) => { const p = players[i || 0]; p.x = x; p.y = y; }, players: () => players, setTwo: on => { G.two = on; setPlayers(); },
     bump: (k, i) => as(players[i || 0], () => bump(k)), markLayout, tool, guide: guideTarget, hook: () => ({ stats: G.stats, badges: G.badges, daily: G.daily, looks: G.looks, days: G.days }),
     give: (type, str, species) => yard.push({ type, species: species || "pine", str, mult: 1, fastFault: null, faults: str < 70 ? ["cup"] : [], wet: false }),

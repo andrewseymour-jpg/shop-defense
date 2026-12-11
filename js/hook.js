@@ -69,7 +69,7 @@
   // Set up the saved fields (call after load)
   function init(g) {
     G = g;
-    G.stats = Object.assign({ built: 0, clean: 0, quickGear: 0, sweep: 0, perfect: 0, patch: 0, glue: 0, levels: 0, dailies: 0, dayRun: 0, tools: 0, auto: 0, stop: 0, wave: 0, screwBuilt: 0 }, G.stats);
+    G.stats = Object.assign({ built: 0, clean: 0, quickGear: 0, sweep: 0, perfect: 0, patch: 0, glue: 0, levels: 0, dailies: 0, dayRun: 0, tools: 0, auto: 0, stop: 0, wave: 0, screwBuilt: 0, boards: 0, qSum: 0 }, G.stats);
     G.badges = G.badges || [];
     G.looks = Object.assign({ owned: Object.values(LOOK_DEFAULT), on: Object.assign({}, LOOK_DEFAULT) }, G.looks);
     G.days = G.days || { last: "", run: 0 };
@@ -94,6 +94,7 @@
     e = Object.assign({ name }, e || {});
     const st = G.stats;
     const inc = (k, n) => { st[k] = (st[k] || 0) + (n || 1); dailyInc(k, n || 1); };
+    if (name === "board") { st.boards = (st.boards || 0) + 1; st.qSum = (st.qSum || 0) + e.q; }
     if (name === "clean") inc("clean");
     if (name === "built") { inc("built"); if (e.glue) inc("glue"); if (e.screw) inc("screwBuilt"); }
     if (name === "gear" && e.t <= 10) inc("quickGear");
