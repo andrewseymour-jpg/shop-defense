@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop Defense</title>
+<meta name="claude:search" content="A cartoon tower-defense game where you run a woodshop inside a wooden fort. Mill rough boards on a jointer, planer and saws, assemble walls and catapults, then watch a silly raider army bounce off them. Fast timed build rounds, upgrades and failure close-ups, in an isometric style.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cheerful cartoon woodshop, quick and loud, short words.
+   IDEA: the game sits in a workbench housing, like a tool on a pegboard.
+   PICTURE: the isometric fort and shop canvas fills the housing.
+   COLOUR and TYPE: walnut housing, pine yellow, sky, raider red; Lilita One + Nunito.
+   LAYOUT: one centred 16:9 stage scaled to fit, overlays inside it. */
+:root{color-scheme:light dark;--bg:light-dark(#3b2a1e,#1c140e);--ink:#fff7e6;--pine:#f2c46b;--red:#d9483b;--sky:#8fd3ff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Nunito,system-ui,sans-serif;overflow:hidden;
+  background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 2px,transparent 2px 46px)}
+#wrap{position:fixed;inset:0;display:grid;place-items:center}
+#stage{position:relative;width:960px;height:540px;transform-origin:center center;border-radius:14px;overflow:hidden;
+  box-shadow:0 0 0 8px #6b4a2f,0 0 0 11px #2a1c12,0 18px 40px rgba(0,0,0,.55)}
+canvas{display:block;width:960px;height:540px}
+.ov{position:absolute;inset:0;display:none;place-items:center;background:rgba(20,14,8,.55)}
+.ov.on{display:grid}
+.panel{max-height:520px;overflow:auto;background:#fff7e6;color:#3b2a1e;border-radius:14px;padding:18px 22px;box-shadow:0 6px 0 #c9a46a,0 12px 30px rgba(0,0,0,.4);max-width:880px}
+h1,h2{font-family:"Lilita One",Nunito,sans-serif;font-weight:400;margin:0 0 8px;line-height:1.05}
+h1{font-size:44px;color:var(--pine);text-shadow:0 3px 0 #6b4a2f}
+h2{font-size:30px}
+.cards{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+.card{width:150px;background:#fff;border:3px solid #e2c48e;border-radius:12px;padding:8px;text-align:center;cursor:pointer;font:inherit;color:inherit;position:relative}
+.card:hover,.card:focus-visible{border-color:#d9483b;outline:none;transform:translateY(-2px)}
+.card canvas{width:130px;height:72px;margin:0 auto;display:block}
+.card b{display:block;font-size:15px;line-height:1.15;margin-top:2px}
+.card small{display:block;font-size:13px;color:#7a5a3a;min-height:32px;line-height:1.2}
+.card .key{position:absolute;top:6px;left:8px;font-size:13px;color:#b08a5a}
+.card .price{font-family:"Lilita One";font-size:20px;color:#3b2a1e}
+.card.own{opacity:.55;cursor:default}
+.card.poor .price{color:#d9483b}
+.tag{display:inline-block;font-size:12px;font-weight:800;padding:1px 7px;border-radius:9px;color:#fff;margin-top:3px}
+.speed{background:#3c8dd6}.quality{background:#3aa55a}.waste{background:#c9862b}
+.row{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:10px}
+button.big{font:22px "Lilita One",sans-serif;background:#d9483b;color:#fff;border:0;border-radius:12px;padding:10px 22px;cursor:pointer;box-shadow:0 4px 0 #8e2a20}
+button.big:focus-visible{outline:3px solid #f2c46b}
+.stars{font:44px "Lilita One";color:#f2b632;letter-spacing:4px}
+.dim{color:#a08060}
+.lines{font-size:17px;margin:8px 0;text-align:left;display:inline-block}
+.lines div{display:flex;justify-content:space-between;gap:40px}
+#fast{position:absolute;inset:auto 0 0 0}
+@media (prefers-reduced-motion:reduce){.card:hover{transform:none}}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <canvas id="cv" width="960" height="540"></canvas>
+  <div class="ov" id="ovFast"><div class="panel" style="text-align:center"><h2>Pick a fastener</h2><div class="cards" id="fastCards"></div><div class="dim" id="fastNote">Press 1 to 4</div></div></div>
+  <div class="ov" id="ovSum"><div class="panel" style="text-align:center;min-width:420px" id="sumBody"></div></div>
+  <div class="ov" id="ovShop"><div class="panel" style="text-align:center" id="shopBody"></div></div>
+</div></div>
+<script src="js/iso.js?v=1"></script>
+<script src="js/art.js?v=2"></script>
+<script src="js/fx.js?v=1"></script>
+<script src="js/closeup.js?v=1"></script>
+<script src="js/board.js?v=2"></script>
+<script src="js/ui.js?v=3"></script>
+<script src="js/game.js?v=2"></script>
+</body>
+</html>
