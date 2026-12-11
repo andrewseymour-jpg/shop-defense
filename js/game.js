@@ -16,33 +16,42 @@
     rip: { x: 2.5, y: 4, w: 2, d: 2, top: 36, code: "R" },
     layout: { x: 6, y: 3.5, w: 2, d: 1, top: 36, code: "L", label: "Layout" },
     cross: { x: 6, y: 6, w: 2, d: 1, top: 36, code: "C" },
-    assembly: { x: 5, y: 8, w: 2, d: 2, top: 32, label: "Assembly" }
+    assembly: { x: 5, y: 8, w: 2, d: 2, top: 32, label: "Assembly" },
+    curve: { x: 2, y: 7.6, w: 2, d: 1.2, top: 34, code: "S", from: 2 },
+    drill: { x: 8.5, y: 4.6, w: 1, d: 1.2, top: 34, code: "D", from: 3 },
+    router: { x: 4.6, y: 2.2, w: 1.2, d: 1, top: 34, code: "M", from: 3 }
   };
-  const PROC = ["jointer", "planer", "rip", "layout", "cross"];
+  const PROC = ["jointer", "planer", "rip", "layout", "cross", "curve", "drill", "router"];
+  const PARTS = ["S", "D", "M"];
   const GAP_ORDER = [2, 0, 4, 1, 3];
-  const TOWERS = [{ x: 7.3, y: 1.3 }, { x: 7.5, y: 7.3 }];
-  const CODE_ST = { J: "jointer", P: "planer", R: "rip", L: "layout", C: "cross" };
+  const TOWERS = [{ x: 7.3, y: 1.3 }, { x: 7.5, y: 7.3 }, { x: 10.4, y: -2.4, out: true }, { x: 10.4, y: 10.4, out: true }];
+  const CODE_ST = { J: "jointer", P: "planer", R: "rip", L: "layout", C: "cross", S: "curve", D: "drill", M: "router" };
+  const SG = SD.Siege;
 
   // ---------- State ----------
   const G = SD.G = {
-    round: 1, coins: 0, upgrades: [], seen: {}, best: 0, guide: true, mastery: { J: 0, P: 0, R: 0, L: 0, A: 0 },
+    round: 1, level: 1, wave: 1, coins: 0, upgrades: [], seen: {}, best: 0, guide: true, lvl: { stars: [], q: [] },
+    mastery: { J: 0, P: 0, R: 0, L: 0, A: 0, S: 0, D: 0, M: 0 },
     has(id) { return this.upgrades.includes(id); }
   };
   function freshSlots() { return [0, 1, 2, 3, 4].map(i => ({ i, gap: false, layers: [], post: null })); }
-  let slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [];
+  let slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [], spares = [];
+  let cfg = null, placeSel = 0, endNote = null;
   let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
   let player, stations, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
-  let layoutGame = null, keys = {}, bg = null, placeQ = [], placeT = 0, firstBoard = true, roundStartCoins = 0;
+  let layoutGame = null, keys = {}, bg = null, placeQ = [], firstBoard = true, roundStartCoins = 0;
 
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem("sd_save_v1") || "null");
-      if (s) Object.assign(G, { round: s.round, coins: s.coins, upgrades: s.upgrades || [], seen: s.seen || {}, best: s.best || 0, mastery: Object.assign({ J: 0, P: 0, R: 0, L: 0, A: 0 }, s.mastery) });
+      if (s) Object.assign(G, { round: s.round || 1, coins: s.coins, upgrades: s.upgrades || [], seen: s.seen || {}, best: s.best || 0,
+        level: s.level || Math.min(5, (s.round || 0) + 1), wave: s.wave || 1, lvl: s.lvl || { stars: [], q: [] },
+        mastery: Object.assign({ J: 0, P: 0, R: 0, L: 0, A: 0, S: 0, D: 0, M: 0 }, s.mastery) });
       return !!s;
     } catch (e) { return false; }
   }
   function save(done) {
-    try { localStorage.setItem("sd_save_v1", JSON.stringify({ round: done, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best, mastery: G.mastery })); } catch (e) { }
+    try { localStorage.setItem("sd_save_v1", JSON.stringify({ round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best, mastery: G.mastery })); } catch (e) { }
   }
 
   // ---------- Tools: what is at each station right now ----------
@@ -59,7 +68,16 @@
     if (k === "rip") return h("tablesaw") ? { v: "tablesaw" + (h("riving") ? "g" : "") + (h("feeder") ? "f" : ""), name: "Table saw", kind: h("feeder") ? "machine" : "fed", t: 1.2, loud: true, saw: true }
       : h("circ") ? { v: "circ", name: "Circular saw", kind: "held", t: 1.8, saw: true } : { v: "hand", name: "Rip saw", kind: "hand", t: 3, saw: true };
     if (k === "cross") return h("mitre") ? { v: "mitre" + (h("stop") ? "S" : ""), name: "Mitre saw", kind: "machine", t: 0.8, saw: true, stop: h("stop") }
-      : h("circ") ? { v: "circ", name: "Circular saw", kind: "held", t: 1.2, saw: true } : { v: "hand", name: "Crosscut saw", kind: "hand", t: 2, saw: true };
+      : h("circ") ? { v: "circ", name: "Circular saw", kind: "held", t: 1.2, saw: true }
+      : h("backsaw") ? { v: "hand", name: "Back saw", kind: "hand", t: 1.4, saw: true } : { v: "hand", name: "Crosscut saw", kind: "hand", t: 2, saw: true };
+    if (k === "curve") return h("bandsaw") ? { v: "band", name: "Band saw", kind: "machine", t: 0.9, saw: true }
+      : h("scroll") ? { v: "scroll", name: "Scroll saw", kind: "machine", t: 1.8, saw: true }
+      : h("jigsaw") ? { v: "jig", name: "Jig saw", kind: "held", t: 1.4, saw: true } : { v: "coping", name: "Coping saw", kind: "hand", t: 3, saw: true };
+    if (k === "drill") return h("press") ? { v: "press", name: "Drill press", kind: "machine", t: 0.8 }
+      : h("drill") ? { v: "drill", name: "Cordless drill", kind: "held", t: 1.1 } : { v: "brace", name: "Brace and bit", kind: "hand", t: 3 };
+    if (k === "router") return h("cnc") ? { v: "cnc", name: "CNC router", kind: "machine", t: 2.2, loud: true, cnc: true }
+      : h("rtable") ? { v: "table", name: "Router table", kind: "machine", t: 1.1, loud: true }
+      : h("router") ? { v: "router", name: "Router", kind: "held", t: 1.4, loud: true } : { v: "chisel", name: "Chisel and mallet", kind: "hand", t: 3.5 };
     if (k === "assembly") return { v: (h("brad") ? "brad" : h("drill") ? "drill" : "hand") + (h("jig") ? "J" : ""), name: "Assembly", kind: h("jig") ? "machine" : "hand" };
     if (k === "dust") return { v: h("cyclone") ? "cyclone" : h("dc") ? "dc" : h("vac") ? "vac" : "broom", name: h("cyclone") ? "Cyclone" : h("dc") ? "Dust collector" : h("vac") ? "Shop vac" : "Broom" };
     return { v: "", kind: "", name: ST[k].label };
@@ -74,14 +92,14 @@
     return null;
   }
   const GEAR_WORD = { glasses: "Glasses!", muffs: "Ear muffs!", stick: "Push stick!" };
-  function owned(k) { return !ST[k].own || G.has(ST[k].own); }
+  function owned(k) { return (!ST[k].own || G.has(ST[k].own)) && (!ST[k].from || G.level >= ST[k].from); }
   function handsFull() { return !!(player.carry || player.tool); }
   // Dust: where each machine's dust goes
   function collected(k) {
     const t = tool(k);
     if (t.kind === "held") return G.has("vac") ? "vac" : null;
     if ((k === "jointer" || k === "planer") && t.kind === "machine" && G.has("dc")) return "bin";
-    if ((k === "rip" || k === "cross") && (t.kind === "machine" || t.kind === "fed") && G.has("cyclone")) return "bin";
+    if (k !== "jointer" && k !== "planer" && k !== "layout" && (t.kind === "machine" || t.kind === "fed") && G.has("cyclone")) return "bin";
     return null;
   }
   const binSize = () => G.has("cyclone") ? 24 : 10;
@@ -89,24 +107,27 @@
   function newGame() {
     stations = {}; for (const k in ST) stations[k] = { board: null, queue: [], out: [], work: 0, done: false, stall: 0, cd: 0, dust: 0 };
     player = { x: 1.8, y: 2.6, carry: null, tool: null, face: 1, walk: 0, gear: {}, moving: false };
-    slots = freshSlots(); cats = []; yard = []; lumber = []; pile = []; drying = [];
+    slots = freshSlots(); cats = []; yard = []; lumber = []; pile = []; drying = []; decoys = [];
   }
+  const levelName = () => G.level <= 5 ? "Level " + G.level : "Endless";
+  const waveName = () => G.level <= 5 ? "Wave " + G.wave + " of " + SG.WAVES_PER_LEVEL : "Wave " + G.wave;
+  const recipeOpen = id => SD.RECIPES[id].round <= G.level;
 
   function startBuild(retry) {
-    const cfg = SD.roundCfg(G.round);
-    phase = "build"; time = cfg.time; hearts = 3; raiders = []; rocks = []; closeups = []; closeNow = null; bin = 0;
+    cfg = SG.waveCfg(G.level, G.wave);
+    phase = "build"; time = cfg.time; hearts = 3; raiders = []; rocks = []; closeups = []; closeNow = null; bin = 0; spares = [];
     player.gear = {}; player.tool = null;
     for (const k in stations) stations[k].dust = 0;
     slots.forEach((s, i) => { s.gap = GAP_ORDER.indexOf(i) < cfg.gaps; });
     const n = cfg.lumber + (G.has("cart") ? 2 : 0);
     if (!retry) for (let i = 0; i < n; i++) lumber.push(SD.randomBoard(cfg));
-    if (G.round === 1 && firstBoard && !retry) { player.carry = new SD.Board({}); firstBoard = false; }
-    roundStats = { stopped: 0, broke: 0, clean: 0, close: 0, early: 0 };
+    if (G.level === 1 && G.wave === 1 && firstBoard && !retry) { player.carry = new SD.Board({}); firstBoard = false; }
+    roundStats = { stopped: 0, broke: 0, clean: 0, close: 0, early: 0, patched: 0 };
     roundStartCoins = G.coins;
-    snapshot = JSON.stringify({ slots, cats: cats.map(c => ({ ...c })), yard });
-    if (!SD.RECIPES[recipe] || SD.RECIPES[recipe].round > G.round) recipe = "wall";
+    snapshot = JSON.stringify({ slots, cats: cats.map(c => ({ ...c })), yard, decoys });
+    if (!SD.RECIPES[recipe] || !recipeOpen(recipe)) recipe = "wall";
     bg = null;
-    banner = { text: "Round " + G.round, sub: cfg.news, t: 0 };
+    banner = { text: G.level <= 5 ? levelName() + ": " + cfg.scen.name : "Endless: " + cfg.scen.name, sub: waveName() + ". " + cfg.scen.note, t: 0 };
   }
 
   // ---------- Background (drawn once per round) ----------
@@ -122,6 +143,7 @@
     tile(10, -1, 9, 12, "#7fd060");
     g.fillStyle = "#6bbf4e"; for (let x = 10.4; x < 19; x += 1.1) for (let y = -0.6; y < 11; y += 1.3) { const p = P(x + (Math.round(y * 3) % 2) * 0.45, y); g.beginPath(); g.ellipse(p[0], p[1], 9, 4, 0, 0, 7); g.fill(); }
     for (const s of slots) if (s.gap) { tile(10.3, s.i * 2 + 0.4, 8.7, 1.2, "#e8b874"); const a = P(10.3, s.i * 2 + 0.4), b = P(19, s.i * 2 + 0.4), c2 = P(19, s.i * 2 + 1.6), d = P(10.3, s.i * 2 + 1.6); g.strokeStyle = "rgba(120,70,30,.35)"; g.lineWidth = 2; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.moveTo(...d); g.lineTo(...c2); g.stroke(); }
+    SG.scenery(g, cfg.scen);
     tile(0, 0, 10, 10, "#f0c37e");
     g.strokeStyle = "rgba(120,70,30,.35)"; g.lineWidth = 2;
     for (let x = 1; x < 10; x++) { const a = P(x, 0), b = P(x, 10); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
@@ -153,8 +175,14 @@
     if (phase === "build" && !layoutGame) {
       const n = parseInt(e.key, 10);
       const ids = Object.keys(SD.RECIPES);
-      if (n >= 1 && n <= ids.length && SD.RECIPES[ids[n - 1]].round <= G.round) { recipe = ids[n - 1]; S.tick(); }
+      if (n >= 1 && n <= ids.length && recipeOpen(ids[n - 1])) { recipe = ids[n - 1]; S.tick(); }
       if (e.key === "Enter") endBuild(true);
+    } else if (phase === "place") {
+      if (e.key === "Enter") { autoPlaceAll(); startDefend(); }
+      if (e.key === "Tab") { e.preventDefault(); if (placeQ.length) placeSel = (placeSel + 1) % placeQ.length; S.tick(); }
+    } else if (phase === "defend") {
+      const n = parseInt(e.key, 10);
+      if (n >= 1 && n <= 5) patch(laneSlots()[n - 1]);
     }
     if (e.key.toLowerCase() === "m") FX.toggleMute();
     if (e.key.toLowerCase() === "h") G.guide = !G.guide;
@@ -167,9 +195,11 @@
     const r = cv.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height;
     if (layoutGame) { markLayout(); return; }
     if (phase === "build" && my < 48) {
-      Object.keys(SD.RECIPES).forEach((id, i) => { const x = 610 + i * 112; if (mx > x && mx < x + 104 && SD.RECIPES[id].round <= G.round) { recipe = id; S.tick(); } });
+      Object.keys(SD.RECIPES).forEach((id, i) => { const x = RX + i * 74; if (mx > x && mx < x + 70 && recipeOpen(id)) { recipe = id; S.tick(); } });
     }
     if (phase === "build" && mx > 830 && my > 492) endBuild(true);
+    if (phase === "place") placeClick(mx, my);
+    if (phase === "defend") { const s = laneSlots().find(s => { const p = I.toScreen(10.2, s.i * 2 + 1, 40); return Math.hypot(mx - p[0], my - p[1]) < 40; }); if (s) patch(s); }
   });
 
   // ---------- Build phase ----------
@@ -239,6 +269,7 @@
       if (c.ruined) return say(k, "Ruined. Scrap it", "#ff8a7a");
       pile.push(c); player.carry = null; S.drop();
       const ev = c.evaluate(), p = stPos(k, 60);
+      G.lvl.q.push(ev.q);
       if (ev.q >= 90) { streak++; roundStats.clean++; addCoins(2 + Math.min(streak, 5), p[0], p[1]); FX.float(streak > 1 ? "Clean! x" + streak : "Clean!", p[0], p[1] - 20, "#ffd166", 24); S.clean(); }
       else { streak = 0; FX.float("Quality " + ev.q, p[0], p[1] - 20, ev.q >= 70 ? "#fff" : "#ff8a7a"); }
       checkAssembly(); return;
@@ -301,8 +332,20 @@
 
   function finishStep(k, st) {
     const b = st.board, code = ST[k].code, t = tool(k);
-    b.steps.push(code); st.done = true;
     const p = stPos(k, ST[k].top + 10);
+    if (PARTS.includes(code)) {
+      // a special part: curve, holes or routed joint. The CNC does all three in one pass.
+      const add = t.cnc ? PARTS : [code];
+      add.forEach(c => { if (!b.has(c)) b.steps.push(c); });
+      st.done = true; G.mastery[code]++;
+      if (t.kind === "hand") st.dust = Math.min(1.2, st.dust + 0.06);
+      else if (collected(k) === "bin" && bin < 1) bin = Math.min(1, bin + 1 / binSize());
+      else if (collected(k) !== "vac") st.dust = Math.min(1.2, st.dust + (code === "D" ? 0.08 : code === "S" ? 0.15 : 0.25));
+      FX.emit(code === "D" ? "chip" : "dust", p[0], p[1], 5); S.pick();
+      FX.float(t.cnc ? "Curve, holes, routed" : SD.PART_WORD[code] === "holes" ? "Holes drilled" : SD.PART_WORD[code] === "curve" ? "Curve cut" : "Routed", p[0], p[1] - 10, "#bff0c0", 18);
+      return;
+    }
+    b.steps.push(code); st.done = true;
     // dust and chips
     const made = t.kind === "hand" ? 0.08 : (k === "jointer" || k === "planer") ? 0.34 : 0.2;
     const col = collected(k);
@@ -327,7 +370,7 @@
       if (b.check) { b.check = false; FX.float("Split end cut off", p[0], p[1] - 26, "#ffd166"); }
     }
     // in the right place in the order?
-    const need = b.needed(), done = b.steps.filter((s, i) => b.steps.indexOf(s) === i);
+    const need = b.needed(), done = b.steps.filter((s, i) => b.steps.indexOf(s) === i && !PARTS.includes(s));
     const ok = done.every((s, i) => need.indexOf(s) >= 0 && (i === 0 || need.indexOf(s) > need.indexOf(done[i - 1])));
     FX.emit("dust", p[0], p[1], 5);
     if (ok) { S.pick(); FX.float("+", p[0] + 18, p[1] - 6, "#bff0c0", 22); if (code !== "L" && code !== "C") G.mastery[code]++; }
@@ -398,7 +441,15 @@
     const species = Object.keys(count).sort((x, y) => count[y] - count[x])[0];
     const hard = SD.SPECIES[species].hard, drill = G.has("drill");
     const faults = evs.flatMap(e => e.faults).sort((x, y) => y.p - x.p).map(f => f.k);
-    const def = { type: a.recipe, species, str, mult: a.fast.mult(hard, drill), fastFault: a.fast.fault(hard, drill), faults, wet: a.boards.some(b => b.wet) };
+    // special parts: each one missing costs strength and becomes the first fault
+    const R = SD.RECIPES[a.recipe], partFaults = [];
+    let str2 = str;
+    for (const c in R.parts || {}) {
+      const miss = Math.max(0, R.parts[c] - a.boards.filter(b => b.has(c)).length);
+      if (miss) { str2 -= 20 * miss; partFaults.push({ S: "noCurve", D: "noHoles", M: "noRoute" }[c]); }
+    }
+    faults.unshift(...partFaults);
+    const def = { type: a.recipe, species, str: Math.max(5, str2), mult: a.fast.mult(hard, drill), fastFault: a.fast.fault(hard, drill), faults, wet: a.boards.some(b => b.wet) };
     yard.push(def); G.mastery.A++;
     const p = stPos("assembly", 50);
     FX.emit("dust", p[0], p[1], 10); FX.addShake(3); S.thud();
@@ -412,114 +463,225 @@
     if (phase !== "build") return;
     if (early && time > 5) { const b = Math.floor(time / 5); roundStats.early = b; G.coins += b; }
     layoutGame = null;
-    phase = "place"; placeT = 0; placeQ = yard.splice(0);
+    // leftover milled boards become spares for patching walls during the raid
+    const left = pile.splice(0);
+    if (player.carry && !player.carry.ruined) left.push(player.carry);
+    player.carry = null; player.tool = null;
+    spares = left.filter(b => !b.ruined).map(b => b.evaluate().q);
+    phase = "place"; placeQ = yard.splice(0); placeSel = 0;
+    if (!placeQ.length) startDefend();
   }
 
-  // ---------- Place + defend ----------
+  // ---------- Place ----------
   function hpFor(def) { return (40 + 0.8 * def.str) * (SD.SPECIES[def.species] || SD.SPECIES.pine).hp * def.mult; }
-  function placeOne(def) {
-    const gaps = slots.filter(s => s.gap);
-    if (def.type === "catapult") {
-      const free = [0, 1].filter(i => !cats.some(c => c.spot === i));
-      if (free.length) { cats.push({ spot: free[0], q: def.str, species: def.species, t: 0, arm: 0 }); return TOWERS[free[0]]; }
-      def = { ...def, type: "wall" };
+  const bucketOf = str => str >= 80 ? "g" : str >= 55 ? "o" : "p";
+  function laneSlots() { return slots.filter(s => s.gap); }
+  function hasGate(s) { return s.layers.some(L => L.type === "gate"); }
+  // Where can this defense go? Each target: { kind, s | spot, x, y (screen) }
+  function targets(def) {
+    const w = SD.RECIPES[def.type].where, out = [];
+    if (w === "gap") for (const s of laneSlots()) {
+      if (def.type === "post" ? (s.layers.length && !s.post) : s.layers.length < 3) { const p = I.toScreen(10.3, s.i * 2 + 1, 34); out.push({ kind: "gap", s, x: p[0], y: p[1] }); }
     }
-    if (def.type === "post") {
-      const s = gaps.find(s => s.layers.length && !s.post);
-      if (s) { s.post = def; const L = s.layers[0]; L.max *= 1.5; L.hp *= 1.5; return { x: 9.8, y: s.i * 2 + 1 }; }
-      def = { ...def, type: "wall", str: def.str * 0.6 };
+    if (w === "tower") TOWERS.forEach((T, i) => { if (!cats.some(c => c.spot === i)) { const p = I.toScreen(T.x + 0.9, T.y + 0.9, 20); out.push({ kind: "tower", spot: i, x: p[0], y: p[1] }); } });
+    if (w === "field") for (const s of laneSlots()) if (!decoys.some(d => d.slot === s.i)) { const p = I.toScreen(13.6, s.i * 2 + 1, 10); out.push({ kind: "field", s, x: p[0], y: p[1] }); }
+    return out;
+  }
+  function placeAt(def, t) {
+    if (t.kind === "tower") {
+      cats.push({ kind: def.type, spot: t.spot, q: def.str, species: def.species, t: 0, arm: 0, ang: Math.PI, pull: 0, faults: def.faults });
+      return TOWERS[t.spot];
     }
-    const s = gaps.filter(s => s.layers.length < 3).sort((a, b) => a.layers.length - b.layers.length)[0];
-    if (!s) return null;
-    const hp = hpFor(def);
-    s.layers.push({ ...def, hp, max: hp, bucket: def.str >= 80 ? "g" : def.str >= 55 ? "o" : "p", warped: false });
+    if (t.kind === "field") {
+      const hp = hpFor(def) * 0.7;
+      decoys.push({ slot: t.s.i, hp, max: hp, species: def.species, bucket: bucketOf(def.str), faults: def.faults, fastFault: def.fastFault });
+      return { x: 13.6, y: t.s.i * 2 + 1 };
+    }
+    const s = t.s;
+    if (def.type === "post") { s.post = def; const L = s.layers[0]; L.max *= 1.5; L.hp *= 1.5; return { x: 9.8, y: s.i * 2 + 1 }; }
+    const hp = hpFor(def) * (def.type === "gate" ? 1.6 : 1);
+    s.layers.push({ ...def, hp, max: hp, bucket: bucketOf(def.str), warped: false });
     return { x: 10, y: s.i * 2 + 1 };
   }
+  // Auto place: best spot by type; a defense with no spot left becomes a wall (weaker)
+  function autoPlace(def) {
+    let ts = targets(def);
+    if (!ts.length && def.type !== "wall") { def = { ...def, type: "wall", str: def.str * 0.6 }; ts = targets(def); }
+    if (!ts.length) return null;
+    if (ts[0].kind === "gap" && def.type !== "post") ts.sort((a, b) => a.s.layers.length - b.s.layers.length);
+    return placeAt(def, ts[0]);
+  }
+  function thud(at) { if (!at) return; const p = I.toScreen(at.x, at.y, 0); FX.emit("dust", p[0], p[1], 10); S.thud(); FX.addShake(3); }
+  function autoPlaceAll() { while (placeQ.length) thud(autoPlace(placeQ.shift())); }
+  function placeClick(mx, my) {
+    if (mx > 830 && my > 492) { autoPlaceAll(); startDefend(); return; }
+    // tray cards
+    for (let i = 0; i < placeQ.length; i++) { const x = 16 + i * 66; if (mx > x && mx < x + 62 && my > 462 && my < 530) { placeSel = i; S.tick(); return; } }
+    const def = placeQ[placeSel]; if (!def) return;
+    const t = targets(def).find(t => Math.hypot(mx - t.x, my - t.y) < 34);
+    if (!t) return;
+    thud(placeAt(def, t)); placeQ.splice(placeSel, 1); placeSel = Math.min(placeSel, Math.max(0, placeQ.length - 1));
+    if (!placeQ.length) startDefend();
+  }
+
+  // ---------- Defend ----------
   function startDefend() {
     phase = "defend"; defendT = 0; warpDone = false;
-    const cfg = SD.roundCfg(G.round), gaps = slots.filter(s => s.gap);
+    const gaps = laneSlots(), list = [];
+    for (const t in cfg.enemies) for (let i = 0; i < cfg.enemies[t]; i++) list.push(t);
+    // light enemies first, heavy ones later
+    const weight = { raider: 0, ladder: 1, big: 2, ecat: 2, ram: 3, siege: 4 };
+    list.sort((a, b) => weight[a] - weight[b] + (Math.random() - 0.5) * 2.5);
     spawnQ = [];
-    const span = Math.max(10, cfg.raiders * 1.5);
-    for (let i = 0; i < cfg.raiders; i++) {
-      const s = gaps[i % gaps.length];
-      spawnQ.push({ at: 1 + (i / cfg.raiders) * span + Math.random() * 0.8, slot: s.i, big: Math.random() < cfg.big });
-    }
+    const span = Math.max(10, list.length * 1.4);
+    list.forEach((type, i) => spawnQ.push({ at: 1 + (i / list.length) * span + Math.random() * 0.8, slot: gaps[Math.floor(Math.random() * gaps.length)].i, type }));
     spawnQ.sort((a, b) => a.at - b.at);
   }
   function frontX(s) { return 10.35 + s.layers.length * 0.32 + 0.3; }
+  const active = r => r.state !== "flee";
+  function gotIn(r, i, words) {
+    if (i >= 0) raiders.splice(i, 1);
+    hearts--; const p = I.toScreen(9, r.y, 30);
+    FX.float(words || "They got in!", p[0], p[1], "#ff8a7a", 22); FX.addShake(6); S.bad();
+  }
+  function patch(s) {
+    if (!s || phase !== "defend") return;
+    const L = s.layers[s.layers.length - 1];
+    if (!L || L.hp >= L.max * 0.95) return;
+    if (!spares.length) { const p = I.toScreen(10.2, s.i * 2 + 1, 70); FX.float("No spare boards", p[0], p[1], "#ff8a7a", 16); S.bad(); return; }
+    spares.sort((a, b) => b - a); const q = spares.shift();
+    L.hp = Math.min(L.max, L.hp + L.max * (0.15 + q / 350)); roundStats.patched++;
+    const p = I.toScreen(10.2, s.i * 2 + 1, 50);
+    FX.emit("plank", p[0], p[1], 2); FX.float("Patched!", p[0], p[1] - 20, "#bff0c0", 18); S.thud();
+  }
 
   function updateDefend(dt) {
     defendT += dt;
+    const E = SG.ENEMY;
     while (spawnQ.length && spawnQ[0].at <= defendT) {
-      const q = spawnQ.shift();
-      raiders.push({ x: 18.5, y: q.slot * 2 + 0.6 + Math.random() * 0.8, slot: q.slot, big: q.big, walk: Math.random() * 6, state: "walk", pat: q.big ? 6 : 4, hit: 0, dizzy: 0, flee: false });
+      const q = spawnQ.shift(), d = E[q.type];
+      raiders.push({ type: q.type, big: q.type === "big", x: 18.5, y: q.slot * 2 + 0.6 + Math.random() * 0.8, slot: q.slot, hp: d.hp, walk: Math.random() * 6, state: "walk", pat: d.pat, hit: 0, dizzy: 0, flee: false, climbT: 0, shots: d.shots || 0, t: 0, arm: 0 });
     }
-    // wet wood warps partway through
+    // wet wood warps partway through (more in the rain)
     if (!warpDone && defendT > 8) {
       warpDone = true;
       for (const s of slots) for (const L of s.layers) if (L.wet && !L.warped) {
-        L.warped = true; L.hp *= 0.7; const p = I.toScreen(10.2, s.i * 2 + 1, 50);
+        L.warped = true; L.hp *= cfg.scen.rain ? 0.55 : 0.7; const p = I.toScreen(10.2, s.i * 2 + 1, 50);
         FX.float("Warped!", p[0], p[1], "#8fd3ff"); queueClose("wet", p);
       }
     }
     for (let i = raiders.length - 1; i >= 0; i--) {
-      const r = raiders[i], s = slots[r.slot], sp = (r.big ? 0.8 : 1.15) * dt;
+      const r = raiders[i], s = slots[r.slot], d = E[r.type], sp = d.sp * SG.slowAt(cfg.scen, r.x) * dt;
       r.dizzy = Math.max(0, r.dizzy - dt);
       if (r.state === "walk") {
         r.walk += dt * 9;
-        const fx = s.layers.length ? frontX(s) : 9.0;
         r.x -= sp;
+        // enemy catapults stop at range and throw rocks at the wall
+        if (r.type === "ecat" && r.x <= d.stopX) { r.x = d.stopX; r.state = "shoot"; r.t = 1.5; continue; }
+        // decoys draw the small raiders in
+        const dec = decoys.find(o => o.slot === r.slot);
+        if (dec && ["raider", "big", "ladder"].includes(r.type) && r.x <= 14.3 && r.x > 13.6) { r.x = 14.3; r.state = "decoy"; continue; }
+        const fx = s.layers.length ? frontX(s) : 9.0;
         if (r.x <= fx) {
-          if (s.layers.length) { r.x = fx; r.state = "attack"; }
-          else { // got in
-            raiders.splice(i, 1); hearts--; const p = I.toScreen(9, r.y, 30);
-            FX.float("They got in!", p[0], p[1], "#ff8a7a", 22); FX.addShake(6); S.bad();
-            continue;
-          }
+          if (!s.layers.length) { gotIn(r, i); continue; }
+          r.x = fx;
+          if (r.type === "ladder" && !hasGate(s)) { r.state = "climb"; r.climbT = 0; }
+          else if (r.type === "siege" && !hasGate(s)) { r.state = "unload"; r.t = 2; }
+          else r.state = "attack";
+        }
+      } else if (r.state === "decoy") {
+        const dec = decoys.find(o => o.slot === r.slot);
+        if (!dec) { r.state = "walk"; continue; }
+        r.hit = (r.hit + dt * 2.2) % 1; r.pat -= dt * 1.4;
+        dec.hp -= d.dmg * dt;
+        if (Math.random() < dt * 3) { const p = I.toScreen(13.7, r.y, 30); FX.emit("chip", p[0], p[1], 2); if (Math.random() < 0.4) S.bonk(); }
+        if (dec.hp <= 0) breakDecoy(dec);
+        if (r.pat <= 0) { r.state = "flee"; r.flee = true; r.dizzy = 1; stopRaider(r, false); }
+      } else if (r.state === "climb") {
+        r.climbT += dt;
+        if (!s.layers.length || r.climbT >= d.climb) { gotIn(r, i, "Over the wall!"); continue; }
+      } else if (r.state === "unload") {
+        r.t -= dt;
+        if (!s.layers.length) { gotIn(r, i); continue; }
+        if (r.t <= 0) { r.t = 6; gotIn(r, -1, "Over the wall!"); }
+      } else if (r.state === "shoot") {
+        r.arm = Math.max(0, r.arm - dt * 3);
+        r.t -= dt;
+        if (r.t <= 0) {
+          if (r.shots <= 0) { r.state = "flee"; r.flee = true; continue; }
+          r.shots--; r.t = 4.5; r.arm = 1;
+          const lanes = laneSlots().filter(x => x.layers.length), tgt = lanes.find(x => x.i === r.slot) || lanes[Math.floor(Math.random() * lanes.length)];
+          if (tgt) rocks.push({ enemy: true, fx: r.x, fy: r.y, tx: frontX(tgt) - 0.3, ty: tgt.i * 2 + 1, t: 0, dur: 1.2, slot: tgt.i });
+          S.thud();
         }
       } else if (r.state === "attack") {
         if (!s.layers.length) { r.state = "walk"; continue; }
         r.hit = (r.hit + dt * 2.2) % 1;
         r.pat -= dt;
         const L = s.layers[s.layers.length - 1];
-        L.hp -= (r.big ? 11 : 6) * dt;
-        if (Math.random() < dt * 3) { const p = I.toScreen(r.x - 0.3, r.y, 22); FX.emit("chip", p[0], p[1], 2); if (Math.random() < 0.4) S.bonk(); FX.addShake(0.6); }
+        L.hp -= d.dmg * dt;
+        if (Math.random() < dt * 3) { const p = I.toScreen(r.x - 0.3, r.y, 22); FX.emit("chip", p[0], p[1], 2); if (Math.random() < 0.4) S.bonk(); FX.addShake(r.type === "ram" ? 2 : 0.6); }
         if (L.hp <= 0) breakLayer(s, L);
-        if (r.pat <= 0) { r.state = "flee"; r.flee = true; r.dizzy = 1; stopRaider(r); }
+        if (r.pat <= 0) { r.state = "flee"; r.flee = true; r.dizzy = 1; stopRaider(r, false); }
       } else if (r.state === "flee") {
-        r.walk += dt * 14; r.x += sp * 2.2;
-        if (r.x > 19) raiders.splice(i, 1);
+        r.walk += dt * 14; r.x += Math.max(sp, d.sp * dt) * 2.2;
+        if (r.x > 19.5) raiders.splice(i, 1);
       }
     }
-    // catapults
-    for (const c of cats) {
-      c.arm = Math.max(0, c.arm - dt * 3);
-      c.t -= dt; if (c.t > 0) continue;
-      const T = TOWERS[c.spot], range = 6 + c.q / 25;
-      const tgt = raiders.filter(r => r.state !== "flee" && r.x > 10.6 && Math.hypot(r.x - T.x, r.y - T.y) < range + 4).sort((a, b) => a.x - b.x)[0];
-      if (!tgt) continue;
-      c.t = 2.6 * (2 - c.q / 100); c.arm = 1;
-      const miss = Math.random() < (100 - c.q) / 150;
-      rocks.push({ fx: T.x + 0.9, fy: T.y + 0.9, tx: tgt.x + (miss ? 1.2 : 0), ty: tgt.y + (miss ? 0.6 : 0), t: 0, target: miss ? null : tgt });
-      S.thud();
-    }
+    updateTowers(dt);
     for (let i = rocks.length - 1; i >= 0; i--) {
-      const k = rocks[i]; k.t += dt / 0.8;
-      if (k.t >= 1) {
-        rocks.splice(i, 1); const p = I.toScreen(k.tx, k.ty, 0);
-        FX.emit("dust", p[0], p[1], 6);
-        if (k.target && raiders.includes(k.target) && k.target.state !== "flee") { k.target.state = "flee"; k.target.flee = true; k.target.dizzy = 1.5; stopRaider(k.target, true); }
-        else FX.float("Miss", p[0], p[1] - 10, "#fff", 14);
+      const k = rocks[i]; k.t += dt / k.dur;
+      if (k.t < 1) continue;
+      rocks.splice(i, 1); const p = I.toScreen(k.tx, k.ty, 0);
+      FX.emit("dust", p[0], p[1], 6);
+      if (k.enemy) {
+        const s = slots[k.slot], L = s.layers[s.layers.length - 1];
+        if (L) { L.hp -= 20; FX.addShake(4); S.crack(); FX.emit("chip", p[0], p[1] - 20, 8); if (L.hp <= 0) breakLayer(s, L); }
+        continue;
       }
+      if (k.target && raiders.includes(k.target) && active(k.target)) hitEnemy(k.target, k.dmg);
+      else FX.float("Miss", p[0], p[1] - 10, "#fff", 14);
+      if (k.splash) for (const r of raiders) if (r !== k.target && active(r) && Math.hypot(r.x - k.tx, r.y - k.ty) < 0.9) hitEnemy(r, k.dmg / 2);
     }
     if (hearts <= 0) return endRound(true);
-    if (!spawnQ.length && !raiders.some(r => r.state !== "flee") && !rocks.length) endRound(false);
+    if (!spawnQ.length && !raiders.some(active) && !rocks.length) endRound(false);
+  }
+  // Catapults lob rocks (a little splash); ballistas shoot fast, straight bolts and go for the big threats
+  function updateTowers(dt) {
+    const pri = { siege: 5, ram: 4, ecat: 3, ladder: 2, big: 1, raider: 0 };
+    for (const c of cats) {
+      c.arm = Math.max(0, c.arm - dt * 3); c.pull = Math.max(0, c.pull - dt * 4);
+      c.t -= dt; if (c.t > 0) continue;
+      const T = TOWERS[c.spot], cx = T.x + 0.9, cy = T.y + 0.9, bal = c.kind === "ballista";
+      const range = bal ? 9 + c.q / 30 : 6 + c.q / 25;
+      const inRange = raiders.filter(r => active(r) && r.x > 10.6 && Math.hypot(r.x - cx, r.y - cy) < range + 4);
+      if (!inRange.length) continue;
+      const tgt = bal ? inRange.sort((a, b) => (pri[b.type] - pri[a.type]) || (a.x - b.x))[0]
+        : inRange.sort((a, b) => (b.state === "climb") - (a.state === "climb") || a.x - b.x)[0];
+      const miss = Math.random() < (100 - c.q) / (bal ? 200 : 150);
+      c.ang = Math.atan2((tgt.y - cy) * 16 + (tgt.x - cx) * 16, (tgt.x - cx) * 32 - (tgt.y - cy) * 32);
+      if (bal) {
+        c.t = 1.3 * (2 - c.q / 100); c.pull = 1;
+        rocks.push({ bolt: true, fx: cx, fy: cy, tx: tgt.x + (miss ? 0.8 : 0), ty: tgt.y + (miss ? -0.6 : 0), t: 0, dur: 0.35, target: miss ? null : tgt, dmg: 2 });
+        S.pick();
+      } else {
+        c.t = 2.6 * (2 - c.q / 100); c.arm = 1;
+        rocks.push({ fx: cx, fy: cy, tx: tgt.x + (miss ? 1.2 : 0), ty: tgt.y + (miss ? 0.6 : 0), t: 0, dur: 0.8, target: miss ? null : tgt, dmg: 1.5, splash: true });
+        S.thud();
+      }
+    }
+  }
+  function hitEnemy(r, dmg) {
+    r.hp -= dmg; r.dizzy = 0.6;
+    const p = I.toScreen(r.x, r.y, 50);
+    if (r.hp <= 0) { r.state = "flee"; r.flee = true; r.dizzy = 1.5; stopRaider(r, true); }
+    else { FX.float("Hit!", p[0], p[1], "#fff", 16); S.bonk(); }
   }
   function stopRaider(r, byRock) {
     roundStats.stopped++;
     const p = I.toScreen(r.x, r.y, 40);
-    FX.float(byRock ? "Bonk!" : "Ran off", p[0], p[1], "#ffd166", byRock ? 22 : 16);
-    addCoins(5, p[0], p[1]); S.bonk();
+    FX.float(byRock ? (r.type === "ram" || r.type === "siege" || r.type === "ecat" ? "Smashed!" : "Bonk!") : "Ran off", p[0], p[1], "#ffd166", byRock ? 22 : 16);
+    addCoins(SG.ENEMY[r.type].coins, p[0], p[1]); S.bonk();
   }
   function breakLayer(s, L) {
     s.layers.splice(s.layers.indexOf(L), 1); roundStats.broke++;
@@ -528,6 +690,13 @@
     FX.emit("plank", p[0], p[1], 6); FX.emit("chip", p[0], p[1], 10); FX.addShake(9); S.crack();
     const kind = L.fastFault || (L.warped ? "wet" : L.faults[0]) || null;
     if (kind) queueClose(kind, p); else FX.float("Too many raiders", p[0], p[1] - 20, "#fff", 16);
+  }
+  function breakDecoy(dec) {
+    decoys.splice(decoys.indexOf(dec), 1);
+    const p = I.toScreen(13.7, dec.slot * 2 + 1, 20);
+    FX.emit("plank", p[0], p[1], 4); FX.emit("chip", p[0], p[1], 8); S.crack();
+    FX.float("Decoy down", p[0], p[1] - 30, "#fff", 16);
+    for (const r of raiders) if (r.state === "decoy" && r.slot === dec.slot) r.state = "walk";
   }
   function queueClose(kind, p) {
     G.seen[kind] = (G.seen[kind] || 0) + 1;
@@ -543,18 +712,37 @@
     const standCoins = lost ? 0 : standing * 10;
     G.coins += standCoins;
     const stars = lost ? 0 : hearts === 3 && roundStats.broke === 0 ? 3 : hearts === 3 ? 2 : 1;
-    const lines = [["Raiders stopped", roundStats.stopped], ["Defenses standing", standing + (lost ? "" : "  (+" + standCoins + ")")], ["Clean boards", roundStats.clean]];
+    const lines = [["Enemies stopped", roundStats.stopped], ["Defenses standing", standing + (lost ? "" : "  (+" + standCoins + ")")], ["Clean boards", roundStats.clean]];
+    if (roundStats.patched) lines.push(["Patches", roundStats.patched]);
     if (roundStats.early) lines.push(["Early start bonus", "+" + roundStats.early]);
-    lines.push(["Coins this round", "+" + (G.coins - roundStartCoins)]);
-    let note = "";
+    lines.push(["Coins this wave", "+" + (G.coins - roundStartCoins)]);
+    let note = "", goal = null, title = null;
     if (!lost && (close || hearts === 1)) note = "Close! One more hit and they were in.";
     if (lost) note = "You keep your coins. Build stronger and try again.";
-    if (!lost && G.round === 5) note = "Level complete! The siege goes on: endless rounds next.";
-    if (!lost) { G.best = Math.max(G.best, G.round); save(G.round); }
-    setTimeout(() => SD.UI.summary({ round: G.round, lost, stars, lines, note }, () => {
-      if (lost) { const sn = JSON.parse(snapshot); slots = sn.slots; cats = sn.cats; yard = sn.yard; startBuild(true); return; }
+    let resetFort = false;
+    if (!lost) {
+      G.round++; G.lvl.stars.push(stars);
+      G.best = Math.max(G.best, G.level * 10 + G.wave);
+      if (G.level > 5) G.wave++;
+      else if (G.wave < SG.WAVES_PER_LEVEL) G.wave++;
+      else {
+        // end of a level: check the goal
+        const avgS = G.lvl.stars.reduce((a, b) => a + b, 0) / G.lvl.stars.length;
+        const avgQ = G.lvl.q.length ? G.lvl.q.reduce((a, b) => a + b, 0) / G.lvl.q.length : 0;
+        const pass = avgS >= SG.GOAL.stars && avgQ >= SG.GOAL.quality;
+        goal = { pass, avgS: avgS.toFixed(1), avgQ: Math.round(avgQ), needS: SG.GOAL.stars, needQ: SG.GOAL.quality };
+        title = pass ? (G.level === 5 ? "The siege is beaten!" : levelName() + " complete!") : levelName() + " not passed";
+        note = pass ? (G.level === 5 ? "Endless rounds next. The enemy changes every 10 waves." : "Next: " + SG.SCEN[G.level].name + ".") : "Play the level again. You keep your coins and tools.";
+        if (pass) G.level++;
+        G.wave = 1; G.lvl = { stars: [], q: [] }; resetFort = true;
+      }
+      save();
+    }
+    setTimeout(() => SD.UI.summary({ title: title || (lost ? "They got in!" : levelName() + ", wave " + (G.level > 5 ? G.wave - 1 : G.wave === 1 ? SG.WAVES_PER_LEVEL : G.wave - 1) + " held!"), lost, stars, lines, note, goal }, () => {
+      if (lost) { const sn = JSON.parse(snapshot); slots = sn.slots; cats = sn.cats; yard = sn.yard; decoys = sn.decoys; startBuild(true); return; }
+      if (resetFort) { slots = freshSlots(); cats = []; decoys = []; }
       phase = "shop";
-      SD.UI.shop(G, () => { G.round++; startBuild(false); });
+      SD.UI.shop(G, () => startBuild(false));
     }), 700);
   }
 
@@ -574,6 +762,7 @@
       if (c.wet && G.has("meter") && owned("dry") && !c.steps.length && drying.length < 3) return "dry";
       let next = c.needed().find(s => !c.has(s));
       if (next === "L" && tool("cross").stop) next = "C";
+      if (!next) next = partNeeded(c);
       if (!next) return "assembly";
       const k = CODE_ST[next];
       if (missingGearFor(k)) return "safety";
@@ -586,6 +775,16 @@
     if (drying.some(d => !d.b.wet)) return "dry";
     if (assembling && tool("assembly").kind !== "machine") return "assembly";
     return lumber.length ? "rack" : null;
+  }
+  // which special part the current recipe still needs that this board could carry
+  function partNeeded(b) {
+    const R = SD.RECIPES[recipe];
+    for (const c in R.parts || {}) {
+      if (b.has(c) || !owned(CODE_ST[c])) continue;
+      const have = pile.filter(x => x.has(c)).length;
+      if (have < R.parts[c]) return c;
+    }
+    return null;
   }
   // gear check before a board is on the machine
   function missingGearFor(k) { return missingGear(k); }
@@ -605,12 +804,20 @@
         if (s.post) items.push({ key: 9.6 + s.i * 2 + 1, draw: () => I.drawSprite(ctx, A.brace(s.post.species), 9.85, s.i * 2, 0) });
       }
     }
+    TOWERS.forEach(T => { if (T.out) items.push({ key: T.x + T.y + 0.5, draw: () => I.drawSprite(ctx, A.pad(), T.x, T.y, 0) }); });
     cats.forEach(c => { const T = TOWERS[c.spot]; items.push({ key: T.x + T.y + 1.8, draw: () => drawCat(c) }); });
+    decoys.forEach(d => items.push({ key: 13.6 + d.slot * 2 + 1, draw: () => drawDecoy(d) }));
     items.push({ key: player.x + player.y, draw: drawPlayer });
-    raiders.forEach(r => items.push({ key: r.x + r.y, draw: () => { const p = I.toScreen(r.x, r.y, 0); A.raider(ctx, p[0], p[1], r, clock); } }));
+    raiders.forEach(r => items.push({ key: r.x + r.y, draw: () => { const p = I.toScreen(r.x, r.y, 0); SG.drawEnemy(ctx, p[0], p[1], r, clock); } }));
     items.sort((a, b) => a.key - b.key).forEach(it => it.draw());
     for (const k of rocks) {
-      const x = k.fx + (k.tx - k.fx) * k.t, y = k.fy + (k.ty - k.fy) * k.t, z = 30 + Math.sin(k.t * Math.PI) * 110;
+      const x = k.fx + (k.tx - k.fx) * k.t, y = k.fy + (k.ty - k.fy) * k.t;
+      if (k.bolt) {
+        const p = I.toScreen(x, y, 34), q = I.toScreen(x - (k.tx - k.fx) * 0.08, y - (k.ty - k.fy) * 0.08, 34);
+        ctx.lineCap = "round"; ctx.strokeStyle = I.OL; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
+        ctx.strokeStyle = "#e3c08a"; ctx.lineWidth = 2.5; ctx.stroke(); continue;
+      }
+      const z = 30 + Math.sin(k.t * Math.PI) * (k.enemy ? 90 : 110);
       const p = I.toScreen(x, y, z); ctx.fillStyle = "#9aa3a8"; ctx.beginPath(); ctx.arc(p[0], p[1], 7, 0, 7); ctx.fill(); ctx.strokeStyle = I.OL; ctx.lineWidth = 2.4; ctx.stroke();
       const q = I.toScreen(x, y, 0); ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(q[0], q[1], 6, 3, 0, 0, 7); ctx.fill();
     }
@@ -637,7 +844,7 @@
   }
   function drawLayer(s, L, li) {
     const shake = L.hp < L.max * 0.35 ? Math.sin(clock * 30) * 1.2 : 0;
-    I.drawSprite(ctx, A.wall(L.species, L.bucket, li), 9.75 + shake * 0.02, s.i * 2, 0);
+    I.drawSprite(ctx, (L.type === "gate" ? A.gate : A.wall)(L.species, L.bucket, li), 9.75 + shake * 0.02, s.i * 2, 0);
     if (phase === "defend" || phase === "place") {
       const p = I.toScreen(10.2 + li * 0.32, s.i * 2 + 1, 64 + li * 6);
       ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(p[0] - 16, p[1], 32, 5);
@@ -645,8 +852,20 @@
       ctx.fillRect(p[0] - 16, p[1], 32 * Math.max(0, L.hp / L.max), 5);
     }
   }
+  function drawDecoy(d) {
+    I.drawSprite(ctx, A.decoy(d.species, d.bucket), 13.1, d.slot * 2 + 0.5, 0);
+    if (phase === "defend" && d.hp < d.max) { const p = I.toScreen(13.6, d.slot * 2 + 1, 86); bar(p[0], p[1], d.hp / d.max); }
+  }
+  function bar(x, y, f) {
+    ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(x - 16, y, 32, 5);
+    ctx.fillStyle = f > 0.5 ? "#5cd16a" : f > 0.25 ? "#f2b632" : "#ff6b5b"; ctx.fillRect(x - 16, y, 32 * Math.max(0, f), 5);
+  }
   function drawCat(c) {
     const T = TOWERS[c.spot];
+    if (c.kind === "ballista") {
+      I.drawSprite(ctx, A.ballistaBase(c.species), T.x, T.y, 0);
+      const p = I.toScreen(T.x + 1, T.y + 1, 36); A.ballistaTop(ctx, p[0], p[1], c.ang, c.pull, c.species); return;
+    }
     I.drawSprite(ctx, A.catapultBase(c.species), T.x, T.y, 0);
     const piv = I.toScreen(T.x + 1, T.y + 0.9, 38), ang = -0.4 - c.arm * 1.6;
     const tip = [piv[0] + Math.cos(ang) * 34, piv[1] + Math.sin(ang) * 34];
@@ -693,6 +912,7 @@
         if (bin >= 1) label("Bin full!", q[0], q[1] - 6, "#ff8a7a", 15);
       }
     }
+    if (phase === "place") drawTargets();
     const g = guideTarget();
     if (g) { const p = stPos(g, ST[g].top + 70); const b = Math.sin(clock * 6) * 5; ctx.fillStyle = "#ffd166"; ctx.strokeStyle = "#6b4a2f"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p[0] - 12, p[1] - 14 + b); ctx.lineTo(p[0] + 12, p[1] - 14 + b); ctx.lineTo(p[0], p[1] + 2 + b); ctx.closePath(); ctx.stroke(); ctx.fill(); }
     if (layoutGame) drawLayoutGame();
@@ -736,34 +956,81 @@
     label("Mark it! Press Space", x0 + w / 2, y0 - 26, "#ffd166", 16);
   }
 
+  const RX = 506;
   function drawHud() {
     ctx.fillStyle = "rgba(40,26,14,.82)"; ctx.fillRect(0, 0, W, 46);
-    label("Round " + G.round, 58, 30, "#ffd166", 22);
+    label(levelName(), 50, 22, "#ffd166", 18);
+    label(G.level <= 5 ? "Wave " + G.wave + "/" + SG.WAVES_PER_LEVEL : "Wave " + G.wave, 50, 40, "#fff", 13);
     // coins
-    ctx.fillStyle = "#f2b632"; ctx.beginPath(); ctx.arc(140, 23, 10, 0, 7); ctx.fill(); ctx.fillStyle = "#c9862b"; ctx.fillRect(138, 17, 4, 12);
-    ctx.textAlign = "left"; label(String(G.coins), 170, 30, "#fff", 20);
-    if (phase === "build" || phase === "place") {
+    ctx.fillStyle = "#f2b632"; ctx.beginPath(); ctx.arc(120, 23, 10, 0, 7); ctx.fill(); ctx.fillStyle = "#c9862b"; ctx.fillRect(118, 17, 4, 12);
+    ctx.textAlign = "left"; label(String(G.coins), 136, 30, "#fff", 20);
+    if (phase === "build") {
       const m = Math.max(0, Math.ceil(time)), s = Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
       const pulse = time < 20 ? 1 + Math.abs(Math.sin(clock * 6)) * 0.25 : 1;
-      label(s, 300, 32, time < 20 ? "#ff8a7a" : "#fff", Math.round(26 * pulse));
-      label("Boards " + lumber.length, 400, 30, "#e3c08a", 16);
-      if (streak > 1) label("Streak x" + streak, 500, 30, "#ffd166", 16);
+      ctx.textAlign = "center"; label(s, 240, 32, time < 20 ? "#ff8a7a" : "#fff", Math.round(26 * pulse));
+      label("Boards " + lumber.length, 330, 30, "#e3c08a", 16);
+      if (streak > 1) label("Streak x" + streak, 430, 30, "#ffd166", 16);
       Object.keys(SD.RECIPES).forEach((id, i) => {
-        const R = SD.RECIPES[id], x = 610 + i * 112, on = recipe === id, lock = R.round > G.round;
-        ctx.fillStyle = lock ? "rgba(255,255,255,.08)" : on ? "#ffd166" : "rgba(255,255,255,.18)"; A.rr(ctx, x, 6, 104, 34, 8);
-        ctx.font = '15px "Lilita One"'; ctx.textAlign = "left"; ctx.fillStyle = lock ? "rgba(255,255,255,.35)" : on ? "#3b2a1e" : "#fff";
-        ctx.fillText((i + 1) + "  " + (lock ? "Round " + R.round : R.name), x + 8, 22);
-        ctx.font = "800 11px Nunito"; ctx.fillText(lock ? "" : R.boards + " boards", x + 24, 35);
+        const R = SD.RECIPES[id], x = RX + i * 74, on = recipe === id, lock = !recipeOpen(id);
+        ctx.fillStyle = lock ? "rgba(255,255,255,.08)" : on ? "#ffd166" : "rgba(255,255,255,.18)"; A.rr(ctx, x, 5, 70, 36, 8);
+        ctx.font = '14px "Lilita One"'; ctx.textAlign = "left"; ctx.fillStyle = lock ? "rgba(255,255,255,.35)" : on ? "#3b2a1e" : "#fff";
+        ctx.fillText((i + 1) + " " + (lock ? "Lv " + R.round : R.short), x + 6, 21);
+        ctx.font = "800 10px Nunito";
+        if (!lock) ctx.fillText(R.boards + " bd" + Object.entries(R.parts || {}).map(([c, n]) => " " + n + c).join(""), x + 6, 35);
       });
+    } else if (phase === "place") {
+      ctx.textAlign = "center"; label("Place your defenses", 360, 30, "#fff", 20);
     } else {
-      for (let i = 0; i < 3; i++) shield(300 + i * 34, 23, i < hearts);
-      label(raiders.filter(r => r.state !== "flee").length + spawnQ.length + " raiders", 470, 30, "#fff", 18);
+      for (let i = 0; i < 3; i++) shield(260 + i * 34, 23, i < hearts);
+      ctx.textAlign = "center"; label(raiders.filter(r => r.state !== "flee").length + spawnQ.length + " enemies", 420, 30, "#fff", 18);
+      label("Spare boards: " + spares.length, 600, 30, spares.length ? "#bff0c0" : "rgba(255,255,255,.5)", 16);
+      if (spares.length) { ctx.font = "800 12px Nunito"; ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText("Click a wall or press its number to patch it", 700, 28); }
     }
     if (phase === "build") {
       ctx.fillStyle = "#d9483b"; A.rr(ctx, 836, 498, 114, 34, 9); label("Raid! (Enter)", 893, 521, "#fff", 16);
       ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "rgba(60,40,20,.9)";
-      ctx.fillText("Arrows: move   Walk into things   1-3: what to build   H: arrow   M: sound", 12, 528);
+      ctx.fillText("Arrows: move   Walk into things   1-6: what to build   H: arrow   M: sound", 12, 528);
       gearRow();
+    }
+    if (phase === "place") drawPlaceTray();
+    if (phase === "defend") laneNumbers();
+  }
+  function laneNumbers() {
+    laneSlots().forEach((s, i) => {
+      const p = I.toScreen(9.6, s.i * 2 + 1, 92);
+      ctx.fillStyle = "rgba(40,26,14,.75)"; ctx.beginPath(); ctx.arc(p[0], p[1], 11, 0, 7); ctx.fill();
+      ctx.textAlign = "center"; label(String(i + 1), p[0], p[1] + 6, "#ffd166", 15);
+    });
+  }
+  // Placement: a tray of built defenses; click one, then click a glowing spot
+  const trayPics = {};
+  function trayPic(def) {
+    const key = def.type + def.species + bucketOf(def.str);
+    if (trayPics[key]) return trayPics[key];
+    const spr = def.type === "catapult" ? A.catapultBase(def.species) : def.type === "ballista" ? A.ballistaBase(def.species) : def.type === "decoy" ? A.decoy(def.species, bucketOf(def.str))
+      : def.type === "gate" ? A.gate(def.species, bucketOf(def.str), 0) : def.type === "post" ? A.brace(def.species) : A.wall(def.species, bucketOf(def.str), 0);
+    return (trayPics[key] = spr);
+  }
+  function drawPlaceTray() {
+    ctx.fillStyle = "rgba(40,26,14,.82)"; ctx.fillRect(0, 456, W, 84);
+    placeQ.forEach((d, i) => {
+      const x = 16 + i * 66, on = i === placeSel;
+      ctx.fillStyle = on ? "#ffd166" : "rgba(255,247,230,.9)"; A.rr(ctx, x, 462, 62, 68, 8);
+      const spr = trayPic(d), k = Math.min(54 / spr.cv.width, 40 / spr.cv.height);
+      ctx.drawImage(spr.cv, x + 31 - spr.cv.width * k / 2, 468, spr.cv.width * k, spr.cv.height * k);
+      ctx.fillStyle = "#3b2a1e"; ctx.font = "800 10px Nunito"; ctx.textAlign = "center";
+      ctx.fillText(SD.RECIPES[d.type].short, x + 31, 518); ctx.fillText("Str " + Math.round(d.str), x + 31, 528);
+    });
+    ctx.fillStyle = "#d9483b"; A.rr(ctx, 836, 498, 114, 34, 9); label("Raid! (Enter)", 893, 521, "#fff", 16);
+    ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "#fff";
+    ctx.fillText("Click a defense, then a yellow spot. Tab: next. Enter: place the rest and raid.", 450, 478);
+  }
+  function drawTargets() {
+    const def = placeQ[placeSel]; if (!def) return;
+    const b = 1 + Math.sin(clock * 6) * 0.15;
+    for (const t of targets(def)) {
+      ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(t.x, t.y, 26 * b, 13 * b, 0, 0, 7); ctx.stroke();
+      ctx.strokeStyle = "rgba(60,40,20,.6)"; ctx.lineWidth = 1.5; ctx.stroke();
     }
   }
   function gearRow() {
@@ -805,13 +1072,6 @@
       movePlayer(dt); updateStations(dt);
       if (layoutGame) { layoutGame.t += dt; if (rectDist(player.x, player.y, ST.layout) > 1.2) { /* keep waiting */ } }
       if (stations.layout.board && !stations.layout.done && !layoutGame) startLayout();
-    } else if (phase === "place") {
-      placeT += dt;
-      if (placeT > 0.35) {
-        placeT = 0;
-        if (placeQ.length) { const d = placeQ.shift(); const at = placeOne(d); if (at) { const p = I.toScreen(at.x, at.y, 0); FX.emit("dust", p[0], p[1], 10); S.thud(); FX.addShake(3); } }
-        else startDefend();
-      }
     } else if (phase === "defend") updateDefend(dt);
     updateClose(dt); FX.update(dt);
     if (!bg) bg = makeBg();
@@ -819,6 +1079,7 @@
     ctx.save(); ctx.translate(ox, oy);
     ctx.drawImage(bg, 0, 0); drawWorld(); FX.draw(ctx); drawOverlays();
     ctx.restore();
+    if (cfg.scen.rain && phase !== "shop") SG.rain(ctx, clock);
     drawHud(); drawClose(); drawBanner(dt);
     requestAnimationFrame(frame);
   }
@@ -832,18 +1093,22 @@
   // ---------- Start: no menu, straight into the shop ----------
   newGame();
   const had = load();
-  if (had && G.round >= 1) { firstBoard = false; phase = "shop"; SD.UI.shop(G, () => { G.round++; startBuild(false); }); }
-  else { G.round = 1; startBuild(false); }
+  cfg = SG.waveCfg(G.level, G.wave);
+  if (had) { firstBoard = false; phase = "shop"; SD.UI.shop(G, () => startBuild(false)); }
+  else startBuild(false);
   requestAnimationFrame(frame);
 
   // Test hooks
   SD.Game = {
-    state: () => ({ phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling, bin, drying: drying.length, mastery: G.mastery }),
+    state: () => ({ level: G.level, wave: G.wave, placeQ: placeQ.length, phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling, bin, drying: drying.length, mastery: G.mastery }),
     endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y) => { player.x = x; player.y = y; },
     bump, markLayout, tool, guide: guideTarget,
     give: (type, str, species) => yard.push({ type, species: species || "pine", str, mult: 1, fastFault: null, faults: str < 70 ? ["cup"] : [], wet: false }),
     own: (...ids) => { ids.forEach(id => { if (!G.has(id)) G.upgrades.push(id); }); bg = null; },
     carry: o => { player.carry = new SD.Board(o); },
-    setRound: r => { G.round = r; startBuild(false); }
+    setRound: r => { G.level = r; G.wave = 1; startBuild(false); },
+    setLevel: (l, w) => { G.level = l; G.wave = w || 1; slots = freshSlots(); cats = []; decoys = []; startBuild(false); },
+    placeAll: () => { autoPlaceAll(); startDefend(); }, targets: () => placeQ[placeSel] ? targets(placeQ[placeSel]) : [], placeClick,
+    defs: () => ({ slots, cats, decoys, spares, raiders, hearts }), patch: i => patch(laneSlots()[i])
   };
 })();

@@ -31,6 +31,8 @@
       fplaner: () => A.planer("floor"), jig: () => A.assembly("handJ"),
       circ: () => A.rip("circ"), tablesaw: () => A.tablesaw(""), riving: () => A.tablesaw("g"), feeder: () => A.tablesaw("gf"),
       mitre: () => A.mitre(""), stop: () => A.mitre("S"), infeed: () => A.planer("benchQ"),
+      backsaw: () => A.cross("hand"), jigsaw: () => A.curve("jig"), scroll: () => A.curve("scroll"), bandsaw: () => A.curve("band"),
+      press: () => A.drill("press"), router: () => A.router("router"), rtable: () => A.router("table"), cnc: () => A.router("cnc"),
       vac: () => A.dust("vac"), dc: () => A.dust("dc"), cyclone: () => A.dust("cyclone"), dry: () => A.dry() };
     return pic(150, 96, (c) => {
       c.fillStyle = "#eef3f6"; c.fillRect(0, 0, 150, 96);
@@ -80,10 +82,13 @@
   function summary(d, onNext) {
     const s = $("sumBody");
     const stars = "★".repeat(d.stars) + '<span style="color:#d8c7a6">' + "★".repeat(3 - d.stars) + "</span>";
-    s.innerHTML = `<h2>${d.lost ? "They got in!" : "Round " + d.round + " held!"}</h2>
+    const goal = d.goal ? `<div class="goal ${d.goal.pass ? "pass" : "fail"}"><b>Level goal</b>
+        <div><span>Average stars</span><b>${d.goal.avgS} / ${d.goal.needS}</b></div>
+        <div><span>Average board quality</span><b>${d.goal.avgQ} / ${d.goal.needQ}</b></div></div>` : "";
+    s.innerHTML = `<h2>${d.title}</h2>
       <div class="stars">${stars}</div>
       <div class="lines">${d.lines.map(l => `<div><span>${l[0]}</span><b>${l[1]}</b></div>`).join("")}</div>
-      <div class="dim">${d.note || ""}</div>
+      ${goal}<div class="dim">${d.note || ""}</div>
       <div class="row"><button class="big" id="sumNext">${d.lost ? "Try again" : "To the shop"}</button></div>`;
     show("ovSum", true);
     const go = () => { show("ovSum", false); setKeys(null); onNext(); };
@@ -101,9 +106,10 @@
       return { cls: G.coins < u.price ? "poor" : "", price: u.price, ok: true };
     }
     function render() {
-      const next = G.round + 1;
+      const next = G.level, wc = SD.Siege.waveCfg(G.level, G.wave);
       const list = SD.UPGRADES.filter(u => u.round <= next);
-      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><div style="text-align:left"><h2>Tool store</h2><div class="dim">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: round ${next}. ${SD.roundCfg(next).news}.</div></div><button class="big" id="shopGo">Start round ${next}</button></div>`;
+      const lv = G.level <= 5 ? "Level " + G.level + ": " + wc.scen.name + ", wave " + G.wave : "Endless: " + wc.scen.name + ", wave " + G.wave;
+      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><div style="text-align:left"><h2>Tool store</h2><div class="dim">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div></div><button class="big" id="shopGo">Start</button></div>`;
       for (const sec of SD.SECTIONS) {
         const items = list.filter(u => u.sec === sec);
         if (!items.length) continue;

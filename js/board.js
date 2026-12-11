@@ -61,11 +61,16 @@
     }
   }
 
+  // Defenses. parts: boards that need a special step (S curve, D holes, M routed). where: gap, tower or field.
   const RECIPES = {
-    wall: { name: "Plank wall", boards: 3, round: 1 },
-    post: { name: "Braced post", boards: 2, round: 2 },
-    catapult: { name: "Catapult", boards: 4, round: 3 }
+    wall: { name: "Plank wall", short: "Wall", boards: 3, round: 1, where: "gap" },
+    post: { name: "Braced post", short: "Post", boards: 2, round: 2, where: "gap" },
+    decoy: { name: "Decoy", short: "Decoy", boards: 2, round: 2, where: "field", parts: { S: 2 } },
+    gate: { name: "Fort gate", short: "Gate", boards: 4, round: 3, where: "gap", parts: { D: 2, M: 1 } },
+    catapult: { name: "Catapult", short: "Catapult", boards: 4, round: 3, where: "tower", parts: { S: 1, D: 1 } },
+    ballista: { name: "Ballista", short: "Ballista", boards: 3, round: 4, where: "tower", parts: { D: 2, M: 1 } }
   };
+  const PART_WORD = { S: "curve", D: "holes", M: "routed" };
 
   // The fastener bin. t = seconds by hand (hammer or screwdriver); drill / brad nailer make some faster.
   // A screw needs a pilot hole in hard wood: the cordless drill makes one.
@@ -97,8 +102,15 @@
     { id: "circ", sec: "Saws", name: "Circular saw and guide", tag: "speed", price: 30, round: 1, note: "Rips and cuts faster. You hold it." },
     { id: "mitre", sec: "Saws", name: "Mitre saw", tag: "speed", price: 40, round: 2, note: "Cuts by itself. Square." },
     { id: "tablesaw", sec: "Saws", name: "Table saw", tag: "speed", price: 50, round: 2, note: "Fast ripping. Use a push stick." },
+    { id: "backsaw", sec: "Saws", name: "Back saw and mitre box", tag: "speed", price: 15, round: 1, note: "Faster, square hand cuts." },
+    { id: "jigsaw", sec: "Saws", name: "Jig saw", tag: "speed", price: 30, round: 2, note: "Cuts curves fast. You hold it." },
+    { id: "scroll", sec: "Saws", name: "Scroll saw", tag: "speed", price: 35, round: 2, note: "Curves. Runs by itself." },
+    { id: "bandsaw", sec: "Saws", name: "Band saw", tag: "speed", price: 60, round: 3, note: "Fastest curves." },
     { id: "riving", sec: "Saws", name: "Riving knife and guard", tag: "safety", price: 20, round: 2, need: "tablesaw", note: "Less kickback." },
     { id: "drill", sec: "Assembly", name: "Cordless drill", tag: "speed", price: 30, round: 1, note: "Screws go in fast. Pilot holes." },
+    { id: "press", sec: "Drill and route", name: "Drill press", tag: "speed", price: 45, round: 3, note: "Straight holes. Runs by itself." },
+    { id: "router", sec: "Drill and route", name: "Router", tag: "speed", price: 40, round: 3, note: "Routs fast. You hold it." },
+    { id: "rtable", sec: "Drill and route", name: "Router table", tag: "speed", price: 50, round: 4, need: "router", note: "Routs by itself." },
     { id: "clamps", sec: "Assembly", name: "Clamps and glue", tag: "quality", price: 25, round: 2, note: "Glue makes joints stronger." },
     { id: "deck", sec: "Assembly", name: "Box of deck screws", tag: "quality", price: 15, round: 3, note: "3 in. coated screws." },
     { id: "brad", sec: "Assembly", name: "Brad nailer", tag: "speed", price: 50, round: 3, note: "Very fast. Best with glue." },
@@ -111,9 +123,10 @@
     { id: "stop", sec: "Automation", name: "Stop block", tag: "auto", price: 20, round: 2, need: "mitre", skill: ["L", 3, "Mark 3 boards on the line"], note: "Mitre saw cuts to length. No marking." },
     { id: "infeed", sec: "Automation", name: "Planer infeed table", tag: "auto", price: 40, round: 3, need: "bplaner", skill: ["P", 6, "Plane 6 boards"], note: "Line up 3 more boards." },
     { id: "feeder", sec: "Automation", name: "Power feeder", tag: "auto", price: 60, round: 4, need: "tablesaw", skill: ["R", 4, "Rip 4 boards"], note: "Table saw runs by itself." },
+    { id: "cnc", sec: "Automation", name: "CNC router", tag: "auto", price: 120, round: 4, need: "rtable", skill: ["M", 5, "Rout 5 boards"], note: "Curves, holes and routing in one pass." },
     { id: "jig", sec: "Automation", name: "Assembly jig", tag: "auto", price: 45, round: 4, skill: ["A", 4, "Build 4 defenses"], note: "Assembly runs by itself." }
   ];
-  const SECTIONS = ["Milling", "Saws", "Assembly", "Dust", "Wood", "Automation"];
+  const SECTIONS = ["Milling", "Saws", "Drill and route", "Assembly", "Dust", "Wood", "Automation"];
 
   function roundCfg(r) {
     const R = Math.min(r, 5);
@@ -159,10 +172,13 @@
     split: { say: "Nail split hard wood", fix: "Screws and a drill" },
     nopilot: { say: "No pilot hole: split", fix: "Drill pilot holes" },
     pullout: { say: "Too short: pulled out", fix: "3 times the board" },
-    snapped: { say: "Drywall screw snapped", fix: "Use wood screws" }
+    snapped: { say: "Drywall screw snapped", fix: "Use wood screws" },
+    noCurve: { say: "No curved part", fix: "Cut the curve" },
+    noHoles: { say: "No bolt holes: loose", fix: "Drill the holes" },
+    noRoute: { say: "Joint not routed: weak", fix: "Rout the joint" }
   };
 
   SD.Board = Board; SD.SPECIES = SPECIES; SD.SHAPES = SHAPES; SD.RECIPES = RECIPES;
   SD.FASTENERS = FASTENERS; SD.fastTime = fastTime; SD.UPGRADES = UPGRADES; SD.SECTIONS = SECTIONS;
-  SD.roundCfg = roundCfg; SD.randomBoard = randomBoard; SD.FAULTS = FAULTS;
+  SD.PART_WORD = PART_WORD; SD.roundCfg = roundCfg; SD.randomBoard = randomBoard; SD.FAULTS = FAULTS;
 })();
