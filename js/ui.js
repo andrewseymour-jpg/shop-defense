@@ -25,6 +25,39 @@
       if (f.glue) { c.fillStyle = "#f2f2f2"; c.strokeStyle = "#555"; c.lineWidth = 1.5; SD.Art.rr(c, 104, 58, 26, 32, 5); c.strokeRect(104, 58, 26, 32); c.fillStyle = "#f2b632"; c.fillRect(112, 50, 10, 9); }
     });
   }
+  // Crop a sprite canvas to what is drawn on it (cached)
+  const trimmed = new WeakMap();
+  function trim(cv) {
+    if (trimmed.has(cv)) return trimmed.get(cv);
+    const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+    let x0 = cv.width, y0 = cv.height, x1 = 0, y1 = 0;
+    for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const r = x1 > x0 ? { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } : { x: 0, y: 0, w: cv.width, h: cv.height };
+    trimmed.set(cv, r); return r;
+  }
+  function fit(c, cv) {
+    const r = trim(cv), k = Math.min(136 / r.w, 86 / r.h, 1.6);
+    c.drawImage(cv, r.x, r.y, r.w, r.h, 75 - r.w * k / 2, 48 - r.h * k / 2, r.w * k, r.h * k);
+  }
+  // Any cached station sprite, fitted into a card picture
+  function spritePic(sp) {
+    return pic(150, 96, (c) => {
+      c.fillStyle = "#eef3f6"; c.fillRect(0, 0, 150, 96);
+      fit(c, sp.cv);
+    });
+  }
+  // A look (shirt, apron, hat, flag) shown on a little person or flag
+  function lookPic(l) {
+    return pic(150, 96, (c) => {
+      c.fillStyle = "#fbf3e2"; c.fillRect(0, 0, 150, 96);
+      const on = Object.assign({}, ...["shirt", "apron", "hat"].map(k => ({ [k]: SD.Hook.look(k) })));
+      on[l.kind] = l;
+      if (l.kind === "flag") { c.fillStyle = "#8a6440"; c.fillRect(40, 84, 70, 8); SD.Art.flag(c, 62, 86, l.col, 0.6); return; }
+      c.save(); c.translate(75, 90); c.scale(1.1, 1.1);
+      SD.Art.person(c, 0, 0, { face: 1, shirt: on.shirt.col, apron: on.apron.col, hat: on.hat.id, hatCol: on.hat.col });
+      c.restore();
+    });
+  }
   function upgPic(u) {
     const A = SD.Art.STATIONS;
     const map = { j6: () => A.jointer("j6"), j8: () => A.jointer("j8"), bplaner: () => A.planer("bench"), helical: () => A.planer("benchH"),
@@ -36,7 +69,7 @@
       vac: () => A.dust("vac"), dc: () => A.dust("dc"), cyclone: () => A.dust("cyclone"), dry: () => A.dry() };
     return pic(150, 96, (c) => {
       c.fillStyle = "#eef3f6"; c.fillRect(0, 0, 150, 96);
-      if (map[u.id]) { const s = map[u.id](); const k = Math.min(140 / s.cv.width, 90 / s.cv.height); c.drawImage(s.cv, 75 - s.cv.width * k / 2, 48 - s.cv.height * k / 2, s.cv.width * k, s.cv.height * k); }
+      if (map[u.id]) fit(c, map[u.id]().cv);
       else if (u.id === "meter") { c.fillStyle = "#f2c400"; SD.Art.rr(c, 55, 16, 40, 64, 8); c.fillStyle = "#cfe8d5"; c.fillRect(62, 24, 26, 18); c.fillStyle = "#3c8dd6"; c.beginPath(); c.arc(75, 60, 7, 0, 7); c.fill(); c.fillStyle = "#333"; c.fillRect(66, 6, 3, 12); c.fillRect(81, 6, 3, 12); }
       else if (u.id === "drill" || u.id === "brad") {
         const body = u.id === "drill" ? "#f2b632" : "#2b8a4a";
@@ -81,14 +114,15 @@
 
   function summary(d, onNext) {
     const s = $("sumBody");
-    const stars = "★".repeat(d.stars) + '<span style="color:#d8c7a6">' + "★".repeat(3 - d.stars) + "</span>";
+    const stars = [0, 1, 2].map(i => `<span class="${i < d.stars ? "pop" : "off"}" style="animation-delay:${0.25 + i * 0.3}s">★</span>`).join("");
+    const dl = d.daily ? `<div class="daily ${d.daily.done ? "done" : ""}"><b>Daily challenge</b> ${d.daily.text}: ${d.daily.done ? "done! +" + d.daily.coins : d.daily.n + " / " + d.daily.of}</div>` : "";
     const goal = d.goal ? `<div class="goal ${d.goal.pass ? "pass" : "fail"}"><b>Level goal</b>
         <div><span>Average stars</span><b>${d.goal.avgS} / ${d.goal.needS}</b></div>
         <div><span>Average board quality</span><b>${d.goal.avgQ} / ${d.goal.needQ}</b></div></div>` : "";
     s.innerHTML = `<h2>${d.title}</h2>
       <div class="stars">${stars}</div>
       <div class="lines">${d.lines.map(l => `<div><span>${l[0]}</span><b>${l[1]}</b></div>`).join("")}</div>
-      ${goal}<div class="dim">${d.note || ""}</div>
+      ${goal}${dl}<div class="dim">${d.note || ""}</div>
       <div class="row"><button class="big" id="sumNext">${d.lost ? "Try again" : "To the shop"}</button></div>`;
     show("ovSum", true);
     const go = () => { show("ovSum", false); setKeys(null); onNext(); };
@@ -109,7 +143,9 @@
       const next = G.level, wc = SD.Siege.waveCfg(G.level, G.wave);
       const list = SD.UPGRADES.filter(u => u.round <= next);
       const lv = G.level <= 5 ? "Level " + G.level + ": " + wc.scen.name + ", wave " + G.wave : "Endless: " + wc.scen.name + ", wave " + G.wave;
-      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><div style="text-align:left"><h2>Tool store</h2><div class="dim">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div></div><button class="big" id="shopGo">Start</button></div>`;
+      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><div style="text-align:left"><h2>Tool store</h2><div class="dim">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div></div><div class="row" style="margin:0;gap:8px"><button class="big alt" id="shopBook">Book</button><button class="big" id="shopGo">Start</button></div></div>`;
+      const dd = SD.Hook.daily();
+      if (dd) body.insertAdjacentHTML("beforeend", `<div class="daily ${G.daily.done ? "done" : ""}"><b>Daily challenge</b> ${dd.text}: ${G.daily.done ? "done!" : Math.min(G.daily.n, dd.n) + " / " + dd.n + " (+" + SD.Hook.DAILY_COINS + " coins)"}${G.days.run > 1 ? '<span class="run">Day ' + G.days.run + " in a row</span>" : ""}</div>`);
       for (const sec of SD.SECTIONS) {
         const items = list.filter(u => u.sec === sec);
         if (!items.length) continue;
@@ -123,16 +159,35 @@
         });
         body.appendChild(cards);
       }
-      $("shopGo").onclick = go;
-      setKeys(e => { if (e.key === "Enter") { go(); return true; } return false; });
+      // Looks shelf
+      const h = document.createElement("h3"); h.className = "shelf"; h.textContent = "Looks"; body.appendChild(h);
+      const cards = document.createElement("div"); cards.className = "cards shelfCards";
+      SD.Hook.LOOKS.forEach(l => {
+        const own = G.looks.owned.includes(l.id), on = G.looks.on[l.kind] === l.id;
+        const price = on ? "Wearing" : own ? "Wear" : l.price;
+        const b = card("", lookPic(l), l.name, "", `<div class="price${typeof price === "string" ? " skill" : ""}">${price}</div>`, "small look" + (on ? " wearing" : !own && G.coins < l.price ? " poor" : ""));
+        b.onclick = () => wear(l); cards.appendChild(b);
+      });
+      body.appendChild(cards);
+      $("shopGo").onclick = go; $("shopBook").onclick = book;
+      setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } return false; });
+    }
+    function book() { SD.Book.open(G, () => { const top = body.scrollTop; render(); body.scrollTop = top; }); }
+    function wear(l) {
+      if (G.looks.on[l.kind] === l.id) return;
+      if (!G.looks.owned.includes(l.id)) {
+        if (G.coins < l.price) { SD.FX.S.bad(); return; }
+        G.coins -= l.price; G.looks.owned.push(l.id); SD.FX.S.coin();
+      } else SD.FX.S.pick();
+      G.looks.on[l.kind] = l.id; SD.save && SD.save(); const top = body.scrollTop; render(); body.scrollTop = top;
     }
     function buy(u) {
       if (!status(u).ok || G.coins < u.price) { SD.FX.S.bad(); return; }
-      G.coins -= u.price; G.upgrades.push(u.id); SD.FX.S.coin(); const top = body.scrollTop; render(); body.scrollTop = top;
+      G.coins -= u.price; G.upgrades.push(u.id); SD.FX.S.coin(); SD.Hook.ev("buy", { id: u.id }); const top = body.scrollTop; render(); body.scrollTop = top;
     }
     function go() { show("ovShop", false); setKeys(null); onStart(); }
     render(); show("ovShop", true);
   }
 
-  SD.UI = { fastener, summary, shop, onKey, busy: () => !!keyHandler };
+  SD.UI = { fastener, summary, shop, onKey, busy: () => !!keyHandler, setKeys, getKeys: () => keyHandler, upgPic, spritePic };
 })();

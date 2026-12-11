@@ -56,6 +56,18 @@ button.big:focus-visible{outline:3px solid #f2c46b}
 .goal.pass{background:#dff3df;border:2px solid #3aa55a}.goal.fail{background:#fde3df;border:2px solid #d9483b}
 #fast{position:absolute;inset:auto 0 0 0}
 @media (prefers-reduced-motion:reduce){.card:hover{transform:none}}
+.daily{background:#eaf6e4;border:2px solid #9fd08a;border-radius:10px;padding:6px 10px;margin:8px 0;font-size:14px;text-align:left}.daily.done{background:#fff1c2;border-color:#f2b632}.daily .run{float:right;color:#d9483b;font-weight:800}
+.stars span{display:inline-block}.stars .off{color:#d8c7a6}.stars .pop{transform:scale(0);animation:pop .45s cubic-bezier(.3,1.8,.5,1) forwards}
+@keyframes pop{to{transform:scale(1)}}
+button.alt{background:#3c8dd6;box-shadow:0 4px 0 #245a8f}
+#ovBook{z-index:5}.tabs{display:flex;gap:8px;margin:10px 0}.tabs button{font:inherit;font-weight:800;border:3px solid #e2c48e;background:#fff;border-radius:10px;padding:6px 14px;cursor:pointer;color:#3b2a1e}.tabs button.on{border-color:#d9483b;background:#ffe9d6}
+.bookGrid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.entry{width:150px;background:#fff;border:3px solid #e2c48e;border-radius:12px;padding:8px;text-align:center}.entry canvas{width:64px;height:64px}.entry b{display:block;font-size:15px}.entry small{display:block;font-size:12px;color:#7a5a3a;line-height:1.25}
+.entry.wide{width:250px;display:grid;grid-template-columns:108px 1fr;gap:4px 8px;text-align:left;align-items:start}.entry.wide canvas{width:108px;height:69px;grid-row:span 2}
+.entry.fix{width:320px;padding:6px}.entry.fix canvas{width:300px;height:146px}.entry.fix .blank{height:110px;font:40px "Lilita One";color:#d8c7a6;line-height:110px}
+.entry.locked{opacity:.5}
+.card.wearing{border-color:#3aa55a;background:#f0faea;cursor:default}.card.wearing .price{color:#3aa55a}
+@media (prefers-reduced-motion:reduce){.stars .pop{animation:none;transform:none}}
 </style>
 </head>
 <body>
@@ -63,16 +75,20 @@ button.big:focus-visible{outline:3px solid #f2c46b}
   <canvas id="cv" width="960" height="540"></canvas>
   <div class="ov" id="ovFast"><div class="panel" style="text-align:center"><h2>Pick a fastener</h2><div class="dim" style="margin-top:-4px">Long enough to grab the board below. Hard wood can split.</div><div class="cards" id="fastCards"></div><div class="dim" id="fastNote">Press 1 to 4</div></div></div>
   <div class="ov" id="ovSum"><div class="panel" style="text-align:center;min-width:420px" id="sumBody"></div></div>
+  <div class="ov" id="ovBook"><div class="panel" style="width:860px;text-align:center"><div class="row" style="justify-content:space-between;margin:0"><h2>Shop book</h2><button class="big" id="bookClose">Close</button></div><div id="bookBody"></div></div></div>
   <div class="ov" id="ovShop"><div class="panel" style="text-align:center;width:860px" id="shopBody"></div></div>
+  <canvas id="toastCv" width="960" height="540" style="position:absolute;inset:0;pointer-events:none;z-index:10"></canvas>
 </div></div>
 <script src="js/iso.js?v=4"></script>
-<script src="js/art.js?v=6"></script>
+<script src="js/art.js?v=7"></script>
 <script src="js/art-siege.js?v=1"></script>
-<script src="js/fx.js?v=1"></script>
+<script src="js/fx.js?v=2"></script>
 <script src="js/closeup.js?v=3"></script>
 <script src="js/board.js?v=4"></script>
 <script src="js/siege.js?v=1"></script>
-<script src="js/ui.js?v=5"></script>
-<script src="js/game.js?v=6"></script>
+<script src="js/hook.js?v=1"></script>
+<script src="js/book.js?v=1"></script>
+<script src="js/ui.js?v=6"></script>
+<script src="js/game.js?v=7"></script>
 </body>
 </html>

@@ -48,12 +48,13 @@
       const s = JSON.parse(localStorage.getItem("sd_save_v1") || "null");
       if (s) Object.assign(G, { round: s.round || 1, coins: s.coins, upgrades: s.upgrades || [], seen: s.seen || {}, best: s.best || 0,
         level: s.level || Math.min(5, (s.round || 0) + 1), wave: s.wave || 1, lvl: s.lvl || { stars: [], q: [] },
-        mastery: Object.assign({ J: 0, P: 0, R: 0, L: 0, A: 0, S: 0, D: 0, M: 0 }, s.mastery) });
+        mastery: Object.assign({ J: 0, P: 0, R: 0, L: 0, A: 0, S: 0, D: 0, M: 0 }, s.mastery),
+        stats: s.stats, badges: s.badges, looks: s.looks, days: s.days, daily: s.daily });
       return !!s;
     } catch (e) { return false; }
   }
   function save(done) {
-    try { localStorage.setItem("sd_save_v1", JSON.stringify({ round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best, mastery: G.mastery })); } catch (e) { }
+    try { localStorage.setItem("sd_save_v1", JSON.stringify({ round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best, mastery: G.mastery, stats: G.stats, badges: G.badges, looks: G.looks, days: G.days, daily: G.daily })); } catch (e) { }
   }
 
   // ---------- Tools: what is at each station right now ----------
@@ -83,6 +84,14 @@
     if (k === "assembly") return { v: (h("brad") ? "brad" : h("drill") ? "drill" : "hand") + (h("jig") ? "J" : ""), name: "Assembly", kind: h("jig") ? "machine" : "hand" };
     if (k === "dust") return { v: h("cyclone") ? "cyclone" : h("dc") ? "dc" : h("vac") ? "vac" : "broom", name: h("cyclone") ? "Cyclone" : h("dc") ? "Dust collector" : h("vac") ? "Shop vac" : "Broom" };
     return { v: "", kind: "", name: ST[k].label };
+  }
+  // the sound a station makes while it works
+  function sound(k, t) {
+    if (k === "planer" || k === "jointer") return t.kind === "hand" ? S.plane : S.planer;
+    if (k === "drill") return t.kind === "hand" ? S.plane : S.drill;
+    if (k === "router") return t.kind === "hand" ? S.hammer : S.router;
+    if (t.saw) return t.kind === "hand" ? S.saw : S.whine;
+    return S.plane;
   }
   const present = k => ["hand", "held", "fed"].includes(tool(k).kind);
   function missingGear(k) {
@@ -124,7 +133,7 @@
     const n = cfg.lumber + (G.has("cart") ? 2 : 0);
     if (!retry) for (let i = 0; i < n; i++) lumber.push(SD.randomBoard(cfg));
     if (G.level === 1 && G.wave === 1 && firstBoard && !retry) { player.carry = new SD.Board({}); firstBoard = false; }
-    roundStats = { stopped: 0, broke: 0, clean: 0, close: 0, early: 0, patched: 0 };
+    roundStats = { stopped: 0, broke: 0, clean: 0, close: 0, early: 0, patched: 0, power: false, t0: performance.now(), gear: false };
     roundStartCoins = G.coins;
     snapshot = JSON.stringify({ slots, cats: cats.map(c => ({ ...c })), yard, decoys });
     if (!SD.RECIPES[recipe] || !recipeOpen(recipe)) recipe = "wall";
@@ -278,7 +287,8 @@
     if (k === "safety") {
       const g = player.gear;
       if (g.glasses && g.muffs && g.stick) return say(k, "All set");
-      Object.assign(g, { glasses: true, muffs: true, stick: true }); S.clean(); say(k, "Gear on", "#ffd166"); return;
+      Object.assign(g, { glasses: true, muffs: true, stick: true }); S.clean();
+      if (!roundStats.gear) { roundStats.gear = true; SD.Hook.ev("gear", { t: (performance.now() - roundStats.t0) / 1000 }); } say(k, "Gear on", "#ffd166"); return;
     }
     if (k === "dry") return dryRack();
     if (k === "assembly") {
@@ -287,7 +297,7 @@
       pile.push(c); player.carry = null; S.drop();
       const ev = c.evaluate(), p = stPos(k, 60);
       G.lvl.q.push(ev.q);
-      if (ev.q >= 90) { streak++; roundStats.clean++; addCoins(2 + Math.min(streak, 5), p[0], p[1]); FX.float(streak > 1 ? "Clean! x" + streak : "Clean!", p[0], p[1] - 20, "#ffd166", 24); S.clean(); }
+      if (ev.q >= 90) { streak++; roundStats.clean++; addCoins(2 + Math.min(streak, 5), p[0], p[1]); FX.float(streak > 1 ? "Clean! x" + streak : "Clean!", p[0], p[1] - 20, "#ffd166", 24); S.clean(); SD.Hook.ev("clean", { streak }); if (streak >= 5) FX.confetti(14); }
       else { streak = 0; FX.float("Quality " + ev.q, p[0], p[1] - 20, ev.q >= 70 ? "#fff" : "#ff8a7a"); }
       checkAssembly(); return;
     }
@@ -315,8 +325,8 @@
     if (st.dust <= 0.05) return say(k, "Clean");
     const vac = G.has("vac");
     st.dust = Math.max(0, st.dust - (vac ? 1.5 : 0.5));
-    FX.emit("dust", p[0], p[1] + 10, vac ? 4 : 8); vac ? S.plane() : S.drop();
-    if (st.dust <= 0.05) { st.dust = 0; say(k, "Clean!", "#bff0c0"); }
+    FX.emit("dust", p[0], p[1] + 10, vac ? 4 : 8); vac ? S.plane() : S.sweep();
+    if (st.dust <= 0.05) { st.dust = 0; say(k, "Clean!", "#bff0c0"); SD.Hook.ev("sweep"); }
   }
   function dustStation() {
     const k = "dust";
@@ -410,7 +420,8 @@
       if (present(k) && !near) continue;
       st.work += dt / jobTime(k, st.board);
       if (Math.random() < dt * 12) { const p = stPos(k); FX.emit(t.saw ? "dust" : "shaving", p[0], p[1] - 4, 1); }
-      if (Math.random() < dt * 3) (t.saw ? S.saw : S.plane)();
+      if (Math.random() < dt * 3) sound(k, t)();
+      if (t.kind !== "hand") roundStats.power = true;
       if (st.work >= 1) finishStep(k, st);
     }
     for (const d of drying) if (d.b.wet) { d.t += dt / 20; if (d.t >= 1) { d.b.wet = false; const p = stPos("dry", 70); FX.float("Dry!", p[0], p[1], "#bff0c0"); S.clean(); } }
@@ -468,6 +479,8 @@
     faults.unshift(...partFaults);
     const def = { type: a.recipe, species, str: Math.max(5, str2), mult: a.fast.mult(hard, drill), fastFault: a.fast.fault(hard, drill), faults, wet: a.boards.some(b => b.wet) };
     yard.push(def); G.mastery.A++;
+    if (drill || G.has("brad") || G.has("jig")) roundStats.power = true;
+    SD.Hook.ev("built", { str: def.str, glue: !!a.fast.glue, screw: a.fast.kind === "screw" });
     const p = stPos("assembly", 50);
     FX.emit("dust", p[0], p[1], 10); FX.addShake(3); S.thud();
     FX.float(SD.RECIPES[a.recipe].name + " built", p[0], p[1] - 30, "#fff", 22);
@@ -567,7 +580,7 @@
     if (!L || L.hp >= L.max * 0.95) return;
     if (!spares.length) { const p = I.toScreen(10.2, s.i * 2 + 1, 70); FX.float("No spare boards", p[0], p[1], "#ff8a7a", 16); S.bad(); return; }
     spares.sort((a, b) => b - a); const q = spares.shift();
-    L.hp = Math.min(L.max, L.hp + L.max * (0.15 + q / 350)); roundStats.patched++;
+    L.hp = Math.min(L.max, L.hp + L.max * (0.15 + q / 350)); roundStats.patched++; SD.Hook.ev("patch");
     const p = I.toScreen(10.2, s.i * 2 + 1, 50);
     FX.emit("plank", p[0], p[1], 2); FX.float("Patched!", p[0], p[1] - 20, "#bff0c0", 18); S.thud();
   }
@@ -698,7 +711,7 @@
     roundStats.stopped++;
     const p = I.toScreen(r.x, r.y, 40);
     FX.float(byRock ? (r.type === "ram" || r.type === "siege" || r.type === "ecat" ? "Smashed!" : "Bonk!") : "Ran off", p[0], p[1], "#ffd166", byRock ? 22 : 16);
-    addCoins(SG.ENEMY[r.type].coins, p[0], p[1]); S.bonk();
+    addCoins(SG.ENEMY[r.type].coins, p[0], p[1]); S.bonk(); SD.Hook.ev("stop", { type: r.type });
   }
   function breakLayer(s, L) {
     s.layers.splice(s.layers.indexOf(L), 1); roundStats.broke++;
@@ -738,6 +751,7 @@
     if (lost) note = "You keep your coins. Build stronger and try again.";
     let resetFort = false;
     if (!lost) {
+      SD.Hook.ev("wave", { stars, power: roundStats.power, level: G.level, wave: G.wave });
       G.round++; G.lvl.stars.push(stars);
       G.best = Math.max(G.best, G.level * 10 + G.wave);
       if (G.level > 5) G.wave++;
@@ -750,12 +764,14 @@
         goal = { pass, avgS: avgS.toFixed(1), avgQ: Math.round(avgQ), needS: SG.GOAL.stars, needQ: SG.GOAL.quality };
         title = pass ? (G.level === 5 ? "The siege is beaten!" : levelName() + " complete!") : levelName() + " not passed";
         note = pass ? (G.level === 5 ? "Endless rounds next. The enemy changes every 10 waves." : "Next: " + SG.SCEN[G.level].name + ".") : "Play the level again. You keep your coins and tools.";
-        if (pass) G.level++;
+        if (pass) { SD.Hook.ev("level", { level: G.level }); G.level++; }
         G.wave = 1; G.lvl = { stars: [], q: [] }; resetFort = true;
       }
       save();
     }
-    setTimeout(() => SD.UI.summary({ title: title || (lost ? "They got in!" : levelName() + ", wave " + (G.level > 5 ? G.wave - 1 : G.wave === 1 ? SG.WAVES_PER_LEVEL : G.wave - 1) + " held!"), lost, stars, lines, note, goal }, () => {
+    if (!lost) { FX.confetti(goal && goal.pass ? 120 : stars === 3 ? 70 : 35); S[goal && goal.pass ? "fanfare" : "cheer"](); }
+    const daily = SD.Hook.daily(), dl = daily && { text: daily.text, n: Math.min(G.daily.n, daily.n), of: daily.n, done: G.daily.done, coins: SD.Hook.DAILY_COINS };
+    setTimeout(() => SD.UI.summary({ title: title || (lost ? "They got in!" : levelName() + ", wave " + (G.level > 5 ? G.wave - 1 : G.wave === 1 ? SG.WAVES_PER_LEVEL : G.wave - 1) + " held!"), lost, stars, lines, note, goal, daily: dl }, () => {
       if (lost) { const sn = JSON.parse(snapshot); slots = sn.slots; cats = sn.cats; yard = sn.yard; decoys = sn.decoys; startBuild(true); return; }
       if (resetFort) { slots = freshSlots(); cats = []; decoys = []; }
       phase = "shop";
@@ -816,7 +832,7 @@
     for (const s of slots) {
       if (!s.gap) for (const y of [s.i * 2, s.i * 2 + 1]) items.push({ key: 10.15 + y + 0.5, draw: () => I.drawSprite(ctx, A.pal(), 10, y, 0) });
       else {
-        for (const y of [s.i * 2, s.i * 2 + 2]) items.push({ key: 10.2 + y, draw: () => I.drawSprite(ctx, A.gatePost(), 9.9, y - 0.2, 0) });
+        for (const y of [s.i * 2, s.i * 2 + 2]) items.push({ key: 10.2 + y, draw: () => { I.drawSprite(ctx, A.gatePost(), 9.9, y - 0.2, 0); if (y === 0 || y === 10) { const q = I.toScreen(10.4, y + 0.3, 70); A.flag(ctx, q[0], q[1], SD.Hook.look("flag").col, clock); } } });
         s.layers.forEach((L, li) => items.push({ key: 10.3 + li * 0.3 + s.i * 2 + 1, draw: () => drawLayer(s, L, li) }));
         if (s.post) items.push({ key: 9.6 + s.i * 2 + 1, draw: () => I.drawSprite(ctx, A.brace(s.post.species), 9.85, s.i * 2, 0) });
       }
@@ -892,7 +908,7 @@
   }
   function drawPlayer() {
     const p = I.toScreen(player.x, player.y, 0);
-    A.person(ctx, p[0], p[1], { walk: player.moving ? player.walk : 0, face: player.face, glasses: player.gear.glasses, muffs: player.gear.muffs, shirt: "#2f8f6b", apron: "#c9862b" });
+    A.person(ctx, p[0], p[1], { walk: player.moving ? player.walk : 0, face: player.face, glasses: player.gear.glasses, muffs: player.gear.muffs, shirt: SD.Hook.look("shirt").col, apron: SD.Hook.look("apron").col, hat: SD.Hook.look("hat").id, hatCol: SD.Hook.look("hat").col });
     if (player.tool === "broom") A.broom(ctx, p[0] + 4 * player.face, p[1], G.has("vac"));
     if (player.carry) {
       A.boardItem(ctx, p[0], p[1] - 34, player.carry);
@@ -1099,7 +1115,7 @@
     ctx.drawImage(bg, 0, 0); drawWorld(); FX.draw(ctx); drawOverlays();
     ctx.restore();
     if (cfg.scen.rain && phase !== "shop") SG.rain(ctx, clock);
-    drawHud(); drawClose(); drawBanner(dt);
+    drawHud(); drawClose(); drawBanner(dt); SD.Hook.drawToasts(dt);
     requestAnimationFrame(frame);
   }
 
@@ -1112,6 +1128,7 @@
   // ---------- Start: no menu, straight into the shop ----------
   newGame();
   const had = load();
+  SD.Hook.init(G); save(); SD.save = save;
   cfg = SG.waveCfg(G.level, G.wave);
   if (had) { firstBoard = false; phase = "shop"; SD.UI.shop(G, () => startBuild(false)); }
   else startBuild(false);
@@ -1121,7 +1138,7 @@
   SD.Game = {
     state: () => ({ level: G.level, wave: G.wave, placeQ: placeQ.length, phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling, bin, drying: drying.length, mastery: G.mastery }),
     endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y) => { player.x = x; player.y = y; },
-    bump, markLayout, tool, guide: guideTarget,
+    bump, markLayout, tool, guide: guideTarget, hook: () => ({ stats: G.stats, badges: G.badges, daily: G.daily, looks: G.looks, days: G.days }),
     give: (type, str, species) => yard.push({ type, species: species || "pine", str, mult: 1, fastFault: null, faults: str < 70 ? ["cup"] : [], wet: false }),
     own: (...ids) => { ids.forEach(id => { if (!G.has(id)) G.upgrades.push(id); }); bg = null; },
     carry: o => { player.carry = new SD.Board(o); },

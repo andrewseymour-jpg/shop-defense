@@ -1,7 +1,7 @@
 // Effects: particles, floating words, screen shake, simple synth sounds.
 (function () {
   const parts = [], floats = [];
-  const MAX = 220;
+  const MAX = 320;
   let shake = 0;
   function emit(kind, sx, sy, n) {
     for (let i = 0; i < n && parts.length < MAX; i++) {
@@ -12,6 +12,7 @@
       else if (kind === "chip") { p.vx = (Math.random() - 0.5) * 120; p.vy = -90 - Math.random() * 60; p.col = "#b98a55"; p.life = 0.7; }
       else if (kind === "spark") { p.vx = (Math.random() - 0.5) * 160; p.vy = (Math.random() - 0.5) * 160; p.col = "#fff3a6"; p.r = 2; p.life = 0.45; }
       else if (kind === "plank") { p.vx = (Math.random() - 0.5) * 120; p.vy = -120 - Math.random() * 60; p.col = "#d9b27a"; p.life = 1.1; p.w = 22; }
+      else if (kind === "confetti") { p.vx = (Math.random() - 0.5) * 260; p.vy = -260 - Math.random() * 220; p.col = ["#ffd166", "#d9483b", "#3c8dd6", "#3aa55a", "#ffffff", "#8e44ad"][i % 6]; p.life = 2 + Math.random(); p.w = 6 + Math.random() * 5; }
       parts.push(p);
     }
   }
@@ -21,7 +22,8 @@
       const p = parts[i]; p.t += dt;
       if (p.t > p.life) { parts.splice(i, 1); continue; }
       p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt * 8;
-      if (p.kind !== "dust" && p.kind !== "spark") p.vy += 380 * dt;
+      if (p.kind === "confetti") { p.vy += 260 * dt; p.vx *= 1 - dt * 1.5; p.vy = Math.min(p.vy, 120); }
+      else if (p.kind !== "dust" && p.kind !== "spark") p.vy += 380 * dt;
       if (p.kind === "dust") p.r += dt * 10;
     }
     for (let i = floats.length - 1; i >= 0; i--) { floats[i].t += dt; if (floats[i].t > 1.2) floats.splice(i, 1); }
@@ -29,8 +31,9 @@
   }
   function draw(ctx) {
     for (const p of parts) {
-      const a = 1 - p.t / p.life; ctx.globalAlpha = Math.max(0, a); ctx.fillStyle = p.col;
+      const a = p.kind === "confetti" ? Math.min(1, (p.life - p.t) * 2) : 1 - p.t / p.life; ctx.globalAlpha = Math.max(0, a); ctx.fillStyle = p.col;
       if (p.kind === "shaving") { ctx.strokeStyle = p.col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 1, p.rot, p.rot + 3.5); ctx.stroke(); }
+      else if (p.kind === "confetti") { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillRect(-p.w / 2, -2, p.w, 4 * Math.abs(Math.cos(p.rot * 1.7)) + 1); ctx.restore(); }
       else if (p.kind === "plank") { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * 0.4); ctx.fillRect(-p.w / 2, -3, p.w, 6); ctx.restore(); }
       else { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
     }
@@ -45,6 +48,8 @@
     }
     ctx.globalAlpha = 1;
   }
+  // A burst of confetti from several points along the top of the screen
+  function confetti(n) { for (let i = 0; i < 5; i++) emit("confetti", 120 + i * 180, 120 + (i % 2) * 40, Math.round((n || 60) / 5)); }
   function addShake(n) { shake = Math.min(12, shake + n); }
   function offset() { return shake ? [(Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake] : [0, 0]; }
 
@@ -77,8 +82,19 @@
     clean: () => { tone(660, 0.08, "triangle", 0.06); setTimeout(() => tone(990, 0.12, "triangle", 0.06), 70); },
     bonk: () => tone(240, 0.1, "triangle", 0.08, 480),
     bad: () => tone(160, 0.25, "sawtooth", 0.05, 90),
-    tick: () => tone(1000, 0.03, "square", 0.03)
+    tick: () => tone(1000, 0.03, "square", 0.03),
+    // machines, each with its own voice
+    planer: () => { noise(0.3, 0.05, 1800); tone(180, 0.3, "sawtooth", 0.015, 200); },
+    whine: () => { noise(0.25, 0.035, 2600); tone(880, 0.25, "sawtooth", 0.012, 760); },
+    drill: () => { tone(140, 0.25, "square", 0.025, 170); },
+    router: () => { tone(1200, 0.3, "sawtooth", 0.012, 1250); noise(0.3, 0.025, 3000); },
+    hammer: () => { tone(900, 0.03, "square", 0.04); tone(120, 0.1, "triangle", 0.1, 70); },
+    sweep: () => noise(0.18, 0.03, 4000),
+    // rewards
+    fanfare: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, i === 3 ? 0.35 : 0.12, "square", 0.045), i * 110)),
+    badge: () => { [988, 1319, 1976].forEach((f, i) => setTimeout(() => tone(f, 0.18, "triangle", 0.06), i * 80)); },
+    cheer: () => { noise(0.8, 0.05, 900); [392, 523, 659].forEach((f, i) => setTimeout(() => tone(f, 0.2, "triangle", 0.05), 150 + i * 90)); }
   };
   function toggleMute() { muted = !muted; return muted; }
-  SD.FX = { emit, float, update, draw, addShake, offset, S, toggleMute, isMuted: () => muted, unlock: ensure };
+  SD.FX = { emit, confetti, float, update, draw, addShake, offset, S, toggleMute, isMuted: () => muted, unlock: ensure };
 })();

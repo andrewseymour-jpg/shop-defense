@@ -247,7 +247,18 @@
     ctx.fillStyle = OL; ctx.beginPath(); ctx.arc(6, -51 - bob, 2, 0, 7); ctx.fill();
     if (o.glasses) { ctx.strokeStyle = "#0f8fd6"; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(-1, -57 - bob, 12, 9, 3); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-1, -54 - bob); ctx.lineTo(-13, -56 - bob); ctx.stroke(); }
     ctx.strokeStyle = OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(4, -44 - bob, 4, 0.2, 2.6); ctx.stroke();
+    if (o.hat === "hatHard") { ctx.beginPath(); ctx.ellipse(0, -62 - bob, 19, 5, 0, 0, 7); blob(ctx, o.hatCol); ctx.beginPath(); ctx.arc(0, -63 - bob, 14, Math.PI, 0); ctx.closePath(); blob(ctx, o.hatCol); ctx.beginPath(); ctx.roundRect(-2, -78 - bob, 4, 14, 2); blob(ctx, o.hatCol, 1.5); }
+    if (o.hat === "hatCap") { ctx.beginPath(); ctx.arc(0, -60 - bob, 14, Math.PI, 0); ctx.closePath(); blob(ctx, o.hatCol); ctx.beginPath(); ctx.ellipse(14, -61 - bob, 10, 3.5, 0, 0, 7); blob(ctx, o.hatCol); }
+    if (o.hat === "hatBand") { ctx.beginPath(); ctx.arc(0, -58 - bob, 15, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); blob(ctx, o.hatCol); ctx.beginPath(); ctx.moveTo(-13, -60 - bob); ctx.lineTo(-22, -54 - bob); ctx.lineTo(-17, -50 - bob); ctx.closePath(); blob(ctx, o.hatCol, 1.5); ctx.fillStyle = "#fff"; [-6, 2, 9].forEach(x => { ctx.beginPath(); ctx.arc(x, -66 - bob, 1.5, 0, 7); ctx.fill(); }); }
     if (o.muffs) { ctx.strokeStyle = OL; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(-5, -54 - bob, 16, Math.PI * 1.2, Math.PI * 1.9); ctx.stroke(); ctx.beginPath(); ctx.ellipse(-7, -52 - bob, 5, 7, 0, 0, 7); blob(ctx, "#d9483b", 2); }
+    ctx.restore();
+  }
+  // A waving fort flag on a pole top (t: time for the wave)
+  function flag(ctx, sx, sy, col, t) {
+    ctx.save(); ctx.translate(sx, sy); ctx.strokeStyle = OL; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -34); ctx.stroke();
+    const w = k => Math.sin(t * 5 + k) * 3;
+    ctx.beginPath(); ctx.moveTo(0, -34); ctx.quadraticCurveTo(10, -38 + w(0), 22, -33 + w(1)); ctx.lineTo(22, -21 + w(1)); ctx.quadraticCurveTo(10, -26 + w(0), 0, -22); ctx.closePath(); blob(ctx, col, 2);
     ctx.restore();
   }
   function raider(ctx, sx, sy, r, t) {
@@ -317,5 +328,5 @@
     ctx.fillStyle = "#e3c08a"; ctx.strokeStyle = OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(sx + 12, sy - 8, 18, 8, 3); ctx.fill(); ctx.stroke();
   }
 
-  SD.Art = { STATIONS, pal, gatePost, wall, brace, catapultBase, person, raider, boardItem, dustPile, duct, broom, SPEC, rr };
+  SD.Art = { STATIONS, pal, gatePost, flag, wall, brace, catapultBase, person, raider, boardItem, dustPile, duct, broom, SPEC, rr };
 })();
