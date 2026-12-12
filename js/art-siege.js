@@ -12,6 +12,47 @@
     c.strokeStyle = col; c.lineWidth = w; c.stroke();
   }
 
+  // A side-view picture standing upright on the bench: u runs along the x axis (px), v up (px)
+  const up = (P, x0, y0, z0, k, vk) => (u, v) => P(x0 + u / (k || 36), y0, z0 + v * (vk || 1));
+  function shape(c, pts, fill, lw) {
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => c.lineTo(p[0], p[1])); c.closePath();
+    c.fillStyle = fill; c.fill(); c.strokeStyle = OL; c.lineWidth = lw || 2; c.lineJoin = "round"; c.stroke();
+  }
+  // round off a list of points (a few chaikin passes) so a frame looks bent, not folded
+  function smooth(pts, n) {
+    for (let k = 0; k < (n || 3); k++) {
+      const o = [pts[0]];
+      for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
+      o.push(pts[pts.length - 1]); pts = o;
+    }
+    return pts;
+  }
+  // Coping saw: a deep D-shaped steel frame, the thin blade across the open side, a wooden handle in line with the blade
+  function copingSaw(c, Q) {
+    const frame = smooth([[0, 2], [-2, 34], [6, 46], [56, 48], [66, 36], [64, 2]].map(p => Q(p[0], p[1])), 3);
+    stroke(c, frame, "#8a9aa2", 4.5);
+    stroke(c, frame, "#d6dee2", 1.5);
+    stroke(c, [Q(0, 2), Q(64, 2)], "#e7e7e7", 1.4);                    // blade
+    for (let u = 4; u < 62; u += 4) { const p = Q(u, 2); c.fillStyle = OL; c.fillRect(p[0], p[1], 1, 1.5); }
+    stroke(c, [Q(-4, 2), Q(2, 2)], "#c9a227", 4);                     // front spigot
+    stroke(c, [Q(62, 2), Q(70, 2)], "#c9a227", 5);                    // ferrule
+    stroke(c, [Q(70, 2), Q(94, 2)], "#c07a3a", 8);                    // handle
+    stroke(c, [Q(72, 4), Q(92, 4)], "#e0a060", 2);
+  }
+  // Jig saw: a body with a closed loop handle on top, a flat shoe, the blade sticking down at the front, a cord out the back
+  function jigSaw(c, Q) {
+    const BLUE = "#3c8dd6";
+    stroke(c, [Q(46, 14), Q(58, 16), Q(66, 8), Q(76, 6)], "#333", 2.5);                 // cord
+    stroke(c, [Q(5, 2), Q(5, -10)], "#e7e7e7", 2);                                       // blade
+    shape(c, [Q(-2, 0), Q(46, 0), Q(46, 3), Q(-2, 3)].map(p => p), "#b9c3c8");            // shoe
+    shape(c, smooth([Q(2, 3), Q(44, 3), Q(48, 12), Q(44, 20), Q(12, 22), Q(0, 16)], 2), BLUE);
+    shape(c, [Q(4, 3), Q(10, 3), Q(10, 16), Q(2, 14)], "#333");                           // blade guard / nose
+    const loop = smooth([Q(6, 19), Q(8, 29), Q(40, 29), Q(44, 17)], 2);
+    stroke(c, loop, "#333", 6);                                                           // D handle (grip)
+    stroke(c, [Q(30, 21), Q(32, 27)], "#f2b632", 3);                                      // trigger
+    for (let u = 20; u <= 32; u += 4) stroke(c, [Q(u, 8), Q(u + 2, 16)], sh(BLUE, -0.35), 1.5);  // vents
+  }
+
   Object.assign(A.STATIONS, {
     // Curves: coping saw, jig saw, scroll saw, band saw
     curve: (v) => I.sprite("curve" + v, 2, 1.2, 110, (c, P) => {
@@ -30,13 +71,8 @@
         box(c, P, 1.35, 0.45, 42, 0.15, 0.2, 30, "#d9483b");
         box(c, P, 0.85, 0.45, 72, 0.65, 0.2, 6, "#d9483b");
         box(c, P, 0.88, 0.52, 42, 0.03, 0.03, 30, "#e7e7e7", { lw: 1 });
-      } else if (v === "jig") {
-        box(c, P, 0.9, 0.5, 34, 0.5, 0.25, 10, "#3c8dd6"); box(c, P, 1.0, 0.55, 44, 0.3, 0.12, 6, "#333");
-      } else {
-        const a = P(0.7, 0.6, 52), b = P(1.4, 0.6, 52), m = P(1.05, 0.6, 72);
-        stroke(c, [a, m, b], "#8a9aa2", 3); stroke(c, [a, P(0.7, 0.6, 36)], "#c0c0c0", 1.5);
-        stroke(c, [P(0.6, 0.6, 52), P(0.5, 0.6, 52)], "#d9483b", 5);
-      }
+      } else if (v === "jig") jigSaw(c, up(P, 0.7, 0.6, 34));
+      else copingSaw(c, up(P, 0.3, 0.62, 33, 50, 0.72));
     }),
     // Holes: brace and bit, cordless drill, drill press
     drill: (v) => I.sprite("drill" + v, 1, 1.2, 110, (c, P) => {

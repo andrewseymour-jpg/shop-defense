@@ -62,10 +62,36 @@
         box(c, P, 0.45, 0.1, 54, 1.1, 0.8, 6, sh("#3c8dd6", -0.2));
         if (helical) box(c, P, 1.45, 0.35, 34, 0.1, 0.3, 10, "#f2b632");
       } else {
-        box(c, P, 0.2, 0.1, 0, 1.6, 0.8, 40, "#2f6fa8");
-        box(c, P, 0.1, 0.05, 40, 1.8, 0.9, 14, "#3c8dd6");
-        box(c, P, 0.6, 0.85, 20, 0.6, 0.1, 10, "#f2b632");
-        if (helical) box(c, P, 1.7, 0.35, 44, 0.1, 0.3, 10, "#f2b632");
+        // floor planer: cast stand, bed with roller wings, open throat between posts, head with hand wheel, motor and dust hood
+        const BL = "#3c8dd6", DK = "#2f6fa8";
+        box(c, P, 0.15, 0.05, 0, 1.7, 0.9, 4, "#1f3f5c");                      // plinth
+        box(c, P, 0.25, 0.15, 4, 1.5, 0.7, 26, DK);                            // stand
+        box(c, P, 0.4, 0.84, 10, 0.5, 0.02, 12, sh(DK, -0.25), { edge: false }); // stand door
+        box(c, P, -0.25, 0.2, 28, 0.4, 0.6, 3, STEEL);                          // infeed wing
+        box(c, P, 1.85, 0.2, 28, 0.4, 0.6, 3, STEEL);                           // outfeed wing
+        for (const x of [-0.15, 2.1]) box(c, P, x, 0.2, 31, 0.06, 0.6, 2, "#d0d8dd"); // rollers
+        box(c, P, 0.1, 0.1, 30, 1.8, 0.8, 6, STEEL);                            // bed
+        for (const [x, y] of [[0.15, 0.12], [1.75, 0.12], [0.15, 0.78], [1.75, 0.78]]) box(c, P, x, y, 36, 0.1, 0.1, 10, "#c9d3d8"); // posts
+        box(c, P, 0.1, 0.1, 46, 1.8, 0.8, 14, BL);                              // head
+        box(c, P, 0.15, 0.15, 60, 1.7, 0.7, 4, sh(BL, 0.12));                   // top cover
+        box(c, P, 0.5, 0.88, 48, 0.8, 0.02, 4, "#f2b632", { edge: false });     // depth scale
+        for (let i = 0; i <= 8; i++) box(c, P, 0.52 + i * 0.095, 0.9, 49, 0.01, 0.01, i % 2 ? 2 : 3, OL, { edge: false });
+        box(c, P, 1.55, 0.88, 47, 0.25, 0.04, 10, "#333");                      // switch box
+        const g = P(1.62, 0.93, 54), r = P(1.72, 0.93, 52);
+        c.fillStyle = "#3ab54a"; c.beginPath(); c.arc(g[0], g[1], 2.2, 0, 7); c.fill();
+        c.fillStyle = "#d9483b"; c.beginPath(); c.arc(r[0], r[1], 2.6, 0, 7); c.fill();
+        box(c, P, 1.15, 0.15, 64, 0.6, 0.4, 13, DK);                            // motor
+        for (let i = 0; i < 4; i++) box(c, P, 1.2 + i * 0.13, 0.55, 66, 0.04, 0.01, 9, sh(DK, -0.3), { edge: false });
+        box(c, P, 0.55, 0.25, 64, 0.4, 0.4, 5, "#8a949a");                      // dust hood
+        box(c, P, 0.62, 0.32, 69, 0.26, 0.26, 6, "#b4bec4");                    // dust port
+        // hand wheel on the top, with a crank knob
+        const w = P(0.35, 0.65, 66);
+        c.strokeStyle = OL; c.lineWidth = 4; c.beginPath(); c.ellipse(w[0], w[1], 10, 5, 0, 0, 7); c.stroke();
+        c.strokeStyle = "#c9d3d8"; c.lineWidth = 2; c.stroke();
+        c.strokeStyle = "#c9d3d8"; c.beginPath(); c.moveTo(w[0] - 9, w[1]); c.lineTo(w[0] + 9, w[1]); c.moveTo(w[0], w[1] - 4.5); c.lineTo(w[0], w[1] + 4.5); c.stroke();
+        c.fillStyle = "#d9483b"; c.beginPath(); c.arc(w[0] + 8, w[1] - 7, 2.6, 0, 7); c.fill(); c.strokeStyle = OL; c.lineWidth = 1.5; c.stroke();
+        c.fillStyle = "#555"; c.fillRect(w[0] + 7, w[1] - 6, 2, 5);
+        if (helical) box(c, P, 1.95, 0.35, 48, 0.08, 0.3, 8, "#f2b632");
       }
       if (q) { box(c, P, -0.45, 0.2, 0, 0.1, 0.1, 30, DARK); box(c, P, -0.45, 0.7, 0, 0.1, 0.1, 30, DARK); box(c, P, -0.5, 0.15, 30, 0.55, 0.7, 4, STEEL); }
     }),

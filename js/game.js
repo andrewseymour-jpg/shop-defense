@@ -361,9 +361,7 @@
     if (phase !== "title" && mx > LB_X && mx < LB_X + 42 && my < 46) { openBoard(); return; }
     if (guest) { guestClick(mx, my); return; }
     if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) pickLayout(i); return; }
-    if (shopOn() && my < 48) {
-      Object.keys(SD.RECIPES).forEach((id, i) => { const x = RX + i * RW; if (mx > x && mx < x + RW - 4 && recipeOpen(id)) { recipe = id; S.tick(); } });
-    }
+    if (shopOn() && recipeAt(mx, my)) { const id = recipeAt(mx, my); if (recipeOpen(id)) { recipe = id; S.tick(); } return; }
     if (phase === "build" && mx > 830 && my > 492) endBuild(true);
     if (phase === "place") placeClick(mx, my);
     if (phase === "defend" && my > 496 && mx > SPX) { SPEEDS.forEach((n, i) => { if (mx > SPX + i * 60 && mx < SPX + i * 60 + 54) setSpeed(n); }); return; }
@@ -1336,7 +1334,32 @@
     }
   }
 
-  const RX = 466, RW = 66, MENU_X = 908, FULL_X = 862, LB_X = 414;
+  const RW = 112, RX = (W - 6 * RW) / 2, BAR_Y = 50, BAR_H = 38, MENU_X = 908, FULL_X = 862, LB_X = 414;
+  // The build bar under the header: what the next board goes toward, keys 1 to 6, each with a small picture
+  const recipeAt = (mx, my) => my >= BAR_Y && my <= BAR_Y + BAR_H && mx >= RX && mx < RX + 6 * RW ? Object.keys(SD.RECIPES)[Math.floor((mx - RX) / RW)] || null : null;
+  function drawBuildBar() {
+    const ids = Object.keys(SD.RECIPES);
+    ctx.fillStyle = "rgba(40,26,14,.72)"; A.rr(ctx, RX - 5, BAR_Y - 4, ids.length * RW + 6, BAR_H + 8, 10);
+    ids.forEach((id, i) => {
+      const R = SD.RECIPES[id], x = RX + i * RW, on = recipe === id, lock = !recipeOpen(id);
+      ctx.fillStyle = lock ? "rgba(255,255,255,.07)" : on ? "#ffd166" : "rgba(255,255,255,.16)"; A.rr(ctx, x, BAR_Y, RW - 4, BAR_H, 8);
+      if (on) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x, BAR_Y, RW - 4, BAR_H, 8); ctx.stroke(); }
+      // picture
+      ctx.fillStyle = lock ? "rgba(255,255,255,.1)" : "rgba(255,247,230,.92)"; A.rr(ctx, x + 3, BAR_Y + 3, 38, BAR_H - 6, 6);
+      const spr = trayPic({ type: id, species: "pine", str: 90 }), k = Math.min(34 / spr.cv.width, (BAR_H - 10) / spr.cv.height);
+      ctx.globalAlpha = lock ? 0.3 : 1;
+      ctx.drawImage(spr.cv, x + 22 - spr.cv.width * k / 2, BAR_Y + BAR_H / 2 - spr.cv.height * k / 2, spr.cv.width * k, spr.cv.height * k);
+      ctx.globalAlpha = 1;
+      // words
+      const col = lock ? "rgba(255,255,255,.4)" : on ? "#3b2a1e" : "#fff";
+      ctx.textAlign = "left"; ctx.fillStyle = col;
+      const name = (i + 1) + ") " + R.short; let fs = 14; ctx.font = fs + 'px "Lilita One"';
+      while (fs > 10 && ctx.measureText(name).width > RW - 52) { fs--; ctx.font = fs + 'px "Lilita One"'; }
+      ctx.fillText(name, x + 46, BAR_Y + 17);
+      ctx.font = "800 10px Nunito";
+      ctx.fillText(lock ? (R.round > G.level ? "Level " + R.round : "Needs a tool") : (R.parts ? R.boards + " bd" + Object.entries(R.parts).map(([c, n]) => " " + n + c).join("") : R.boards + " boards"), x + 46, BAR_Y + 31);
+    });
+  }
   function drawHud() {
     if (phase === "title") return;
     ctx.fillStyle = "rgba(40,26,14,.82)"; ctx.fillRect(0, 0, W, 46);
@@ -1360,14 +1383,7 @@
         ctx.textAlign = "center"; label(s, 240, 32, time < 20 ? "#ff8a7a" : "#fff", Math.round(26 * pulse));
         if (streak > 1) label("Streak x" + streak, 340, 30, "#ffd166", 16);
       }
-      Object.keys(SD.RECIPES).forEach((id, i) => {
-        const R = SD.RECIPES[id], x = RX + i * RW, on = recipe === id, lock = !recipeOpen(id);
-        ctx.fillStyle = lock ? "rgba(255,255,255,.08)" : on ? "#ffd166" : "rgba(255,255,255,.18)"; A.rr(ctx, x, 5, RW - 4, 36, 8);
-        ctx.font = '12.5px "Lilita One"'; ctx.textAlign = "left"; ctx.fillStyle = lock ? "rgba(255,255,255,.35)" : on ? "#3b2a1e" : "#fff";
-        ctx.fillText((i + 1) + " " + (lock ? "Later" : R.short), x + 6, 21);
-        ctx.font = "800 10px Nunito";
-        if (!lock) ctx.fillText(R.boards + " bd" + Object.entries(R.parts || {}).map(([c, n]) => " " + n + c).join(""), x + 6, 35);
-      });
+      drawBuildBar();
     } else if (phase === "place") {
       ctx.textAlign = "center"; label("Place your defenses", 360, 30, "#fff", 20);
     }
@@ -1639,7 +1655,7 @@
   }
   function guestClick(mx, my) {
     if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) SD.Coop.send("in", { pick: i }); return; }
-    if (shopOn() && my < 48) Object.keys(SD.RECIPES).forEach((id, i) => { const x = RX + i * RW; if (mx > x && mx < x + RW - 4) SD.Coop.send("in", { recipe: id }); });
+    if (shopOn() && recipeAt(mx, my)) { SD.Coop.send("in", { recipe: recipeAt(mx, my) }); return; }
     if (phase === "build" && mx > 830 && my > 492) SD.Coop.send("in", { raid: 1 });
     if (phase === "defend" && my > 496 && mx > SPX) { SPEEDS.forEach((n, i) => { if (mx > SPX + i * 60 && mx < SPX + i * 60 + 54) setSpeed(n); }); return; }
     if (phase === "defend") laneSlots().forEach((s, i) => { const p = I.toScreen(10.2, s.i * 2 + 1, 40); if (Math.hypot(wx(mx) - p[0], wy(my) - p[1]) < 40) SD.Coop.send("in", { patch: i + 1 }); });

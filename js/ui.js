@@ -58,9 +58,69 @@
       c.restore();
     });
   }
+  // outlined path helper for the store pictures
+  function blob(c, pts, fill, lw) {
+    c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath();
+    c.fillStyle = fill; c.fill(); c.strokeStyle = "#2a1a10"; c.lineWidth = lw || 2.5; c.lineJoin = "round"; c.stroke();
+  }
+  // Helical cutterhead on its own: a steel drum with small square carbide inserts in staggered rows that wind around it,
+  // each one turned a little to the cut, shafts and bearings at the ends, a drive pulley on the right
+  function helicalHead(c) {
+    const x0 = 28, x1 = 122, cy = 48, R = 20;
+    c.lineJoin = "round"; c.strokeStyle = "#2a1a10";
+    // shafts, bearings, pulley
+    c.fillStyle = "#9aa7ad"; c.lineWidth = 2.5; c.fillRect(10, cy - 5, 18, 10); c.strokeRect(10, cy - 5, 18, 10); c.fillRect(122, cy - 5, 20, 10); c.strokeRect(122, cy - 5, 20, 10);
+    c.fillStyle = "#555"; SD.Art.rr(c, 14, cy - 10, 8, 20, 3); c.strokeRect(14, cy - 10, 8, 20);
+    c.fillStyle = "#3a3f44"; SD.Art.rr(c, 130, cy - 13, 12, 26, 3); c.strokeRect(130, cy - 13, 12, 26);
+    c.strokeStyle = "#777"; c.lineWidth = 1.5; for (let y = cy - 9; y <= cy + 9; y += 4.5) { c.beginPath(); c.moveTo(131, y); c.lineTo(141, y); c.stroke(); }
+    // the drum, shaded round
+    const g = c.createLinearGradient(0, cy - R, 0, cy + R);
+    g.addColorStop(0, "#7e8a91"); g.addColorStop(0.3, "#e3e9ec"); g.addColorStop(0.55, "#b4bfc5"); g.addColorStop(1, "#5d6870");
+    c.fillStyle = g; c.strokeStyle = "#2a1a10"; c.lineWidth = 3; c.beginPath(); c.roundRect(x0, cy - R, x1 - x0, R * 2, 4); c.fill(); c.stroke();
+    // inserts: rows wind round the drum; only the ones on the front half show, squashed near the top and bottom
+    const rows = 6, step = 9;
+    for (let r = 0; r < rows; r++) for (let x = x0 + 6; x < x1 - 4; x += step) {
+      const a = (x - x0) * 0.055 + r * Math.PI * 2 / rows + ((x - x0) / step % 2) * 0.25;
+      const ca = Math.cos(a); if (ca < 0.18) continue;
+      const y = cy - Math.sin(a) * (R - 3), h = 6 * ca, w = 6;
+      c.save(); c.translate(x, y); c.transform(1, 0, -0.25, 1, 0, 0);
+      c.fillStyle = ca > 0.7 ? "#4f565c" : "#3b4146"; c.fillRect(-w / 2, -h / 2, w, h);
+      c.strokeStyle = "#1c1f22"; c.lineWidth = 1; c.strokeRect(-w / 2, -h / 2, w, h);
+      if (ca > 0.55) { c.fillStyle = "#c9d3d8"; c.fillRect(-w / 2 + 1, -h / 2 + 0.6, w - 2, 1); }
+      c.fillStyle = "#9aa7ad"; c.beginPath(); c.arc(0, 0, 0.9, 0, 7); c.fill();      // the little screw
+      c.restore();
+    }
+    // a soft shine line along the drum
+    c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 2; c.beginPath(); c.moveTo(x0 + 4, cy - R + 6); c.lineTo(x1 - 4, cy - R + 6); c.stroke();
+    // one insert drawn big, to show its shape
+    c.save(); c.translate(64, 84); c.rotate(-0.2); c.fillStyle = "#4f565c"; c.strokeStyle = "#1c1f22"; c.lineWidth = 2; c.beginPath(); c.roundRect(-7, -7, 14, 14, 2); c.fill(); c.stroke();
+    c.fillStyle = "#9aa7ad"; c.beginPath(); c.arc(0, 0, 2.5, 0, 7); c.fill(); c.restore();
+    c.strokeStyle = "#2a1a10"; c.lineWidth = 1.5; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(72, 78); c.lineTo(80, 64); c.stroke(); c.setLineDash([]);
+  }
+  // One-handed bar clamp (yellow and black): a steel bar, a fixed jaw on the end, a sliding head with a pistol grip
+  // and a trigger you squeeze to close it, soft black pads on both jaws
+  function quickClamp(c) {
+    const Y = "#f6c419", K = "#2b2b2b";
+    // bar
+    c.fillStyle = "#b9c3c8"; c.strokeStyle = "#2a1a10"; c.lineWidth = 2.5; c.fillRect(8, 22, 120, 8); c.strokeRect(8, 22, 120, 8);
+    c.fillStyle = "#e3e9ec"; c.fillRect(10, 23.5, 116, 2);
+    // fixed jaw at the far end
+    blob(c, [[110, 18], [126, 18], [126, 60], [118, 66], [110, 60]], Y);
+    blob(c, [[104, 46], [110, 46], [110, 68], [104, 68]], K);                                           // pad
+    // sliding head with the pistol grip
+    blob(c, [[34, 16], [58, 16], [60, 34], [60, 62], [52, 68], [44, 62], [44, 34]], Y);
+    blob(c, [[60, 46], [66, 46], [66, 68], [60, 68]], K);                                               // pad
+    blob(c, [[22, 30], [44, 30], [44, 46], [36, 86], [20, 86], [16, 80], [24, 46]], K);                  // grip
+    c.strokeStyle = "#555"; c.lineWidth = 1.5; for (let y = 54; y < 82; y += 6) { c.beginPath(); c.moveTo(22 + (y - 54) * -0.1, y); c.lineTo(34 - (y - 54) * 0.05, y); c.stroke(); }
+    blob(c, [[44, 40], [50, 42], [50, 52], [44, 80], [38, 80], [40, 60]], Y);                            // trigger
+    blob(c, [[26, 14], [34, 12], [36, 22], [28, 22]], K, 2);                                             // release lever
+    // a board held in the jaws
+    c.fillStyle = "#d9b27a"; c.strokeStyle = "#2a1a10"; c.lineWidth = 2; c.fillRect(66, 50, 38, 16); c.strokeRect(66, 50, 38, 16);
+    c.strokeStyle = "#b98a55"; c.lineWidth = 1; c.beginPath(); c.moveTo(68, 56); c.quadraticCurveTo(85, 53, 102, 57); c.moveTo(68, 61); c.quadraticCurveTo(85, 64, 102, 60); c.stroke();
+  }
   function upgPic(u) {
     const A = SD.Art.STATIONS;
-    const map = { j6: () => A.jointer("j6"), j8: () => A.jointer("j8"), bplaner: () => A.planer("bench"), helical: () => A.planer("benchH"),
+    const map = { j6: () => A.jointer("j6"), j8: () => A.jointer("j8"), bplaner: () => A.planer("bench"),
       fplaner: () => A.planer("floor"), jig: () => A.assembly("handJ"),
       circ: () => A.rip("circ"), tablesaw: () => A.tablesaw(""), riving: () => A.tablesaw("g"), feeder: () => A.tablesaw("gf"),
       mitre: () => A.mitre(""), stop: () => A.mitre("S"), infeed: () => A.planer("benchQ"),
@@ -90,7 +150,8 @@
         else { c.fillStyle = "#555"; c.fillRect(28, 24, 12, 34); c.strokeRect(28, 24, 12, 34); c.fillStyle = "#c0c0c0"; c.fillRect(84, 48, 22, 6); }
       }
       else if (u.id === "cart") { c.fillStyle = "#c0392b"; c.fillRect(30, 50, 90, 10); c.fillStyle = "#8f7a5c"; for (let i = 0; i < 4; i++) c.fillRect(34, 26 + i * 6, 82, 5); c.fillStyle = "#333"; [42, 108].forEach(x => { c.beginPath(); c.arc(x, 66, 8, 0, 7); c.fill(); }); }
-      else if (u.id === "clamps") { c.fillStyle = "#d9483b"; c.fillRect(30, 20, 8, 56); c.fillRect(30, 20, 40, 8); c.fillRect(30, 68, 40, 8); c.fillStyle = "#333"; c.fillRect(62, 28, 4, 40); c.fillStyle = "#f2f2f2"; SD.Art.rr(c, 92, 30, 28, 42, 6); c.fillStyle = "#f2b632"; c.fillRect(100, 20, 12, 11); }
+      else if (u.id === "clamps") quickClamp(c);
+      else if (u.id === "helical") helicalHead(c);
       else if (u.id === "deck") { const f = SD.FASTENERS.find(x => x.id === "deck"); c.drawImage(fastPic(f), 0, 0, 150, 96); }
     });
   }
@@ -153,7 +214,7 @@
       // in stock from its level, once its station is in the shop
       const list = SD.UPGRADES.filter(u => u.round <= next && (!SD.stockOk || SD.stockOk(u)));
       const lv = G.level <= 5 ? "Level " + G.level + ": " + wc.scen.name + ", Wave " + G.wave : "Endless: " + wc.scen.name + ", Wave " + G.wave;
-      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Tool store</h2><div class="row shopBtns" style="margin:0;gap:8px"><button class="big alt" id="shopHome">Home</button><button class="big alt" id="shopFull">Full screen</button><button class="big alt" id="shopBook">Shop book</button><button class="big" id="shopGo">Start wave</button></div></div>
+      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Tool store</h2><div class="row shopBtns" style="margin:0;gap:8px"><button class="big alt" id="shopHome">Home</button><button class="big alt" id="shopBook">Shop book</button><button class="big" id="shopGo">Start wave</button></div></div>
         <div class="dim" style="text-align:left;margin-top:6px">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div>`;
       const dd = SD.Hook.daily();
       if (dd) body.insertAdjacentHTML("beforeend", `<div class="daily ${G.daily.done ? "done" : ""}"><b>Daily challenge</b> ${dd.text}: ${G.daily.done ? "done!" : Math.min(G.daily.n, dd.n) + " / " + dd.n + " (+" + SD.Hook.DAILY_COINS + " coins)"}${G.days.run > 1 ? '<span class="run">Day ' + G.days.run + " in a row</span>" : ""}</div>`);
@@ -180,8 +241,7 @@
         b.onclick = () => wear(l); cards.appendChild(b);
       });
       body.appendChild(cards);
-      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopHome").onclick = () => SD.goHome ? SD.goHome() : location.reload(); $("shopFull").onclick = () => { fullscreen(); setTimeout(() => { const b = $("shopFull"); if (b) b.textContent = isFull() ? "Leave full screen" : "Full screen"; }, 300); };
-      $("shopFull").textContent = isFull() ? "Leave full screen" : "Full screen";
+      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopHome").onclick = () => SD.goHome ? SD.goHome() : location.reload();
       setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return true; } return false; });
     }
     function book() { SD.Book.open(G, () => { const top = body.scrollTop; render(); body.scrollTop = top; }); }
@@ -358,8 +418,8 @@
         <div class="row tRow">
           <button class="big alt" id="tClass">My class</button>
           <button class="big alt" id="tBook">Shop book</button>
-          <button class="big alt" id="tFull">${isFull() ? "Leave full screen" : "Full screen"}</button>
         </div>
+        ${fsBtn("tFull")}
         <div class="tFoot">Teacher? <a href="teacher.html">Open the teacher page</a></div>`;
       [["tOne", "one"], ["tQuick", "online"]].forEach(([id, k]) => $(id).insertBefore(pics[k](), $(id).querySelector("b")));
       $("tOne").onclick = () => play("career");
@@ -406,7 +466,7 @@
       if (k === "2") { $("tQuick").click(); return true; }
       if (k === "c") { $("tClass").click(); return true; }
       if (k === "b") { $("tBook").click(); return true; }
-      if (k === "f") { $("tFull").click(); return true; }
+      if (k === "f") { { const b = $("tFull"); if (b) b.click(); else fullscreen(); return true; } }
       return false;
     }
     function play(mode) { show("ovTitle", false); setKeys(null); SD.FX.S.pick(); o.onPlay(mode, qLevel); }
@@ -456,16 +516,17 @@
   };
   const ic = k => `<svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
   const mb = (id, alt, icon, text, key) => `<button class="big${alt ? " alt" : ""}" id="${id}">${ic(icon)}<span class="ml">${text}</span>${key ? "<small>" + key + "</small>" : ""}</button>`;
+  // Full screen: a small square icon in the corner of the start screen and the pause menu (or F)
+  const fsBtn = id => `<button class="fsBtn" id="${id}" title="${isFull() ? "Leave full screen" : "Full screen"} (F)" aria-label="Full screen">${ic(isFull() ? "exitFull" : "full")}</button>`;
   function menu(o) {
     const body = $("menuBody"), prev = keyHandler;
     function close() { show("ovMenu", false); setKeys(prev); o.onClose && o.onClose(); }
     function render() {
       const snd = SD.FX.isMuted() ? "off" : "on";
-      body.innerHTML = `<h2>${o.online ? "Menu" : "Paused"}</h2>
+      body.innerHTML = `${fsBtn("mFull")}<h2>${o.online ? "Menu" : "Paused"}</h2>
         ${o.online ? '<div class="dim" style="margin-top:-4px">Playing online: the game keeps going.</div>' : ""}
         <div class="menuList">
           ${mb("mGo", 0, "play", "Back to the game", "Esc")}
-          ${mb("mFull", 1, isFull() ? "exitFull" : "full", isFull() ? "Leave full screen" : "Full screen", "F")}
           ${mb("mSnd", 1, snd === "on" ? "sndOn" : "sndOff", "Sound: " + snd, "M")}
           ${mb("mArrow", 1, "arrow", "Helper arrow: " + (o.guide() ? "on" : "off"), "H")}
           ${mb("mBook", 1, "book", "Shop book", "B")}
