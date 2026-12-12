@@ -18,12 +18,12 @@
     jointer: { x: -2.5, y: 0, w: 2, d: 1, top: 40, code: "J", stage: 3 },
     planer: { x: 1, y: 0, w: 2, d: 1, top: 40, code: "P", stage: 3 },
     dust: { x: 3.4, y: 8.7, w: 1, d: 1, top: 40, label: "Dust", stage: 3 },
-    router: { x: 5.8, y: 0, w: 1.2, d: 1, top: 34, code: "M", stage: 7 },
+    router: { x: 5.8, y: 0, w: 1.2, d: 1, top: 34, code: "M", stage: 5 },
     rip: { x: -2, y: 3.5, w: 2, d: 2, top: 36, code: "R", stage: 4 },
     layout: { x: 1.5, y: 3.5, w: 2, d: 1, top: 36, code: "L", label: "Layout", stage: 2 },
-    drill: { x: 5.5, y: 3.5, w: 1, d: 1.2, top: 34, code: "D", stage: 7 },
+    drill: { x: 5.5, y: 3.5, w: 1, d: 1.2, top: 34, code: "D", stage: 5 },
     cross: { x: 1.5, y: 6.2, w: 2, d: 1, top: 36, code: "C" },
-    curve: { x: -2, y: 7.4, w: 2, d: 1.2, top: 34, code: "S", stage: 5 },
+    curve: { x: -2, y: 7.4, w: 2, d: 1.2, top: 34, code: "S", stage: 4 },
     assembly: { x: 5.5, y: 7, w: 2, d: 2, top: 32, label: "Assembly" }
   };
   const STEP_ST = { J: "jointer", P: "planer", R: "rip", L: "layout" };
@@ -42,7 +42,7 @@
     has(id) { return this.upgrades.includes(id); }
   };
   function freshSlots() { return [0, 1, 2, 3, 4].map(i => ({ i, gap: false, layers: [], post: null })); }
-  let midPlace = false, wadeTip = false, made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
+  let craters = [], midPlace = false, wadeTip = false, made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
   let cfg = null, placeSel = 0, endNote = null;
   let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
   let player, players = [], stations, coopStash = null, remote = null, guest = null, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
@@ -55,21 +55,29 @@
         level: s.level || Math.min(5, (s.round || 0) + 1), wave: s.wave || 1, lvl: s.lvl || { stars: [], q: [] },
         mastery: Object.assign({ J: 0, P: 0, R: 0, L: 0, A: 0, S: 0, D: 0, M: 0 }, s.mastery),
         stats: s.stats, badges: s.badges, looks: s.looks, days: s.days, daily: s.daily });
+      if (s && s.fort) fortIn(s.fort);
       if (G.best > 0 && G.best < 1000) G.best = Math.floor(G.best / 10) * 1000 + G.best % 10; // old saves: level * 10 + wave
       return !!s;
     } catch (e) { return false; }
+  }
+  // The fort lasts: walls, posts, gates, decoys and towers stay up across waves and levels (and saves) until broken
+  const fortData = () => ({ slots: slots.map(x => ({ i: x.i, layers: x.layers, post: x.post })), cats, decoys });
+  function fortIn(f) {
+    if (!f || !f.slots) return;
+    slots = freshSlots(); f.slots.forEach(x => { const t = slots[x.i]; if (t) { t.layers = x.layers || []; t.post = x.post || null; } });
+    cats = (f.cats || []).map(c => Object.assign({ lv: 1 }, c)); decoys = f.decoys || [];
   }
   // Quick game: endless waves from a chosen level. The Career's own level and wave wait in careerStash
   // (and are what gets saved), so a quick game never moves the Career on. Playing with a friend is always a quick game.
   let careerStash = null;
   function enterQuick(l) {
-    if (!careerStash) careerStash = { level: G.level, wave: G.wave, lvl: G.lvl };
+    if (!careerStash) careerStash = { level: G.level, wave: G.wave, lvl: G.lvl, fort: JSON.parse(JSON.stringify(fortData())) };
     G.level = l || 1; G.wave = 1; G.lvl = { stars: [], q: [] };
     slots = freshSlots(); cats = []; decoys = []; yard = [];
   }
   function saveData() {
     const d = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best, mastery: G.mastery, stats: G.stats, badges: G.badges, looks: G.looks, days: G.days, daily: G.daily };
-    d.quickBest = G.quickBest || 0;
+    d.quickBest = G.quickBest || 0; d.fort = fortData();
     if (careerStash) Object.assign(d, careerStash);
     return coopStash ? Object.assign(d, coopStash) : d; // a co-op guest keeps their own progress
   }
@@ -202,7 +210,7 @@
     cfg = SG.waveCfg(G.level, G.wave);
     if (twoOn()) cfg = twoCfg(cfg);
     pan.x = pan.y = 0;
-    phase = "build"; time = cfg.time; hearts = 3; made = []; raiders = []; rocks = []; closeups = []; closeNow = null; bin = 0;
+    phase = "build"; time = cfg.time; hearts = 3; made = []; craters = []; raiders = []; rocks = []; closeups = []; closeNow = null; bin = 0;
     setPlayers(); players.forEach(p => { p.gear = {}; p.tool = null; p.gearDone = false; });
     for (const k in stations) stations[k].dust = 0;
     slots.forEach((s, i) => { s.gap = GAP_ORDER.indexOf(i) < cfg.gaps; });
@@ -369,7 +377,6 @@
     if (phase === "build" && mx > 830 && my > 492) endBuild(true);
     if (phase === "place") placeClick(mx, my);
     if (phase === "defend" && my > 496 && mx > SPX) { SPEEDS.forEach((n, i) => { if (mx > SPX + i * 60 && mx < SPX + i * 60 + 54) setSpeed(n); }); return; }
-    if (phase === "defend") { const s = laneSlots().find(s => { const p = I.toScreen(10.2, s.i * 2 + 1, 40); return Math.hypot(wx(mx) - p[0], wy(my) - p[1]) < 40; }); if (s) patch(s); }
   });
 
   // The shop keeps running during the raid: players walk, stations work, defenses get built
@@ -750,14 +757,21 @@
     if (w === "gap") for (const s of laneSlots()) {
       if (def.type === "post" ? !s.post : s.layers.length < 3) { const p = I.toScreen(10.3, s.i * 2 + 1, 34); out.push({ kind: "gap", s, x: p[0], y: p[1] }); }
     }
-    if (w === "tower") TOWERS.forEach((T, i) => { if (!cats.some(c => c.spot === i)) { const p = I.toScreen(T.x + 0.9, T.y + 0.9, 20); out.push({ kind: "tower", spot: i, x: p[0], y: p[1] }); } });
+    // a tower spot: empty, or the same kind below level 3 (placing it there levels it up)
+    if (w === "tower") TOWERS.forEach((T, i) => {
+      const c = cats.find(c => c.spot === i);
+      if (c && (c.kind !== def.type || (c.lv || 1) >= 3)) return;
+      const p = I.toScreen(T.x + 0.9, T.y + 0.9, 20); out.push({ kind: "tower", spot: i, x: p[0], y: p[1], up: c ? (c.lv || 1) + 1 : 0 });
+    });
     if (w === "field") for (const s of laneSlots()) if (!decoys.some(d => d.slot === s.i)) { const p = I.toScreen(13.6, s.i * 2 + 1, 10); out.push({ kind: "field", s, x: p[0], y: p[1] }); }
     return out;
   }
   function brace(L) { if (L.braced) return; L.braced = true; L.max *= 1.5; L.hp *= 1.5; }
   function placeAt(def, t) {
     if (t.kind === "tower") {
-      cats.push({ kind: def.type, spot: t.spot, q: def.str, species: def.species, t: 0, arm: 0, ang: Math.PI, pull: 0, faults: def.faults });
+      const c = cats.find(c => c.spot === t.spot);
+      if (c) { const lv = c.lv || 1; c.q = Math.round((c.q * lv + def.str) / (lv + 1)); c.lv = lv + 1; const q = I.toScreen(TOWERS[t.spot].x + 1, TOWERS[t.spot].y + 1, 80); FX.float("Level " + c.lv + "!", q[0], q[1], "#ffd166", 20); }
+      else cats.push({ kind: def.type, spot: t.spot, q: def.str, lv: 1, species: def.species, t: 0, arm: 0, ang: Math.PI, pull: 0, faults: def.faults });
       return TOWERS[t.spot];
     }
     if (t.kind === "field") {
@@ -777,6 +791,7 @@
   function autoPlace(def) {
     const ts = targets(def);
     if (!ts.length) return null;
+    if (ts[0].kind === "tower") ts.sort((a, b) => a.up - b.up);
     if (ts[0].kind === "gap") ts.sort((a, b) => def.type === "post" ? b.s.layers.length - a.s.layers.length : a.s.layers.length - b.s.layers.length);
     return placeAt(def, ts[0]);
   }
@@ -836,18 +851,38 @@
     hearts--; const p = I.toScreen(9, r.y, 30);
     FX.float(words || "They got in!", p[0], p[1], "#ff8a7a", 22); FX.addShake(6); S.bad();
   }
-  function patch(s) {
-    if (!s || phase !== "defend") return;
-    const L = s.layers[s.layers.length - 1];
-    if (!L || L.hp >= L.max * 0.95) return;
-    const ok = pile.filter(b => !b.ruined);
-    if (!ok.length) { const p = I.toScreen(10.2, s.i * 2 + 1, 70); FX.float("No boards at assembly", p[0], p[1], "#ff8a7a", 16); S.bad(); return; }
-    const best = ok.sort((a, b) => b.evaluate().q - a.evaluate().q)[0], q = best.evaluate().q;
-    pile.splice(pile.indexOf(best), 1);
-    L.hp = Math.min(L.max, L.hp + L.max * (0.15 + q / 350)); roundStats.patched++; hev("patch");
-    const p = I.toScreen(10.2, s.i * 2 + 1, 50);
-    FX.emit("plank", p[0], p[1], 2); FX.float("Patched!", p[0], p[1] - 20, "#bff0c0", 18); S.thud();
+  // Repair (between raids only): carry a board from the lumber rack to a damaged wall and stand by it.
+  // The better the board, the more it mends. Walls stay up across waves, so mending pays.
+  const REPAIR_T = 1.2;
+  const repairSpot = sl => [9.3, sl.i * 2 + 1];
+  const worstLayer = sl => sl.layers.filter(L => L.hp < L.max * 0.95).sort((a, b) => a.hp / a.max - b.hp / b.max)[0] || null;
+  function repairCheck(dt) {
+    for (const pl of players) {
+      const b = pl.carry && pl.carry.evaluate ? pl.carry : null;
+      const sl = b && !b.ruined && laneSlots().find(x => worstLayer(x) && Math.hypot(pl.x - repairSpot(x)[0], pl.y - repairSpot(x)[1]) < 0.95);
+      if (!sl) { pl.rep = 0; continue; }
+      pl.rep = (pl.rep || 0) + dt; pl.repAt = sl.i;
+      if (pl.rep < REPAIR_T) continue;
+      const L = worstLayer(sl), q = b.evaluate().q;
+      L.hp = Math.min(L.max, L.hp + L.max * (0.35 + q / 250)); pl.carry = null; pl.rep = 0;
+      as(pl, () => hev("patch"));
+      const p = I.toScreen(10.2, sl.i * 2 + 1, 50);
+      FX.emit("plank", p[0], p[1], 3); FX.float(L.hp >= L.max ? "Good as new!" : "Repaired!", p[0], p[1] - 20, "#bff0c0", 18); S.thud();
+    }
   }
+  function drawRepairs() {
+    const pulse = 1 + Math.sin(clock * 5) * 0.08;
+    for (const sl of laneSlots()) {
+      const L = worstLayer(sl); if (!L) continue;
+      const p = I.toScreen(10.25, sl.i * 2 + 1, 84), f = L.hp / L.max;
+      ctx.fillStyle = "rgba(40,26,14,.85)"; A.rr(ctx, p[0] - 46, p[1] - 14, 92, 34, 7);
+      ctx.fillStyle = f < 0.4 ? "#ff8a7a" : "#ffd166"; ctx.font = `${Math.round(13 * pulse)}px "Lilita One"`; ctx.textAlign = "center"; ctx.fillText("Fix me " + Math.round(f * 100) + "%", p[0], p[1] + 1);
+      ctx.font = "800 10px Nunito"; ctx.fillStyle = "#fff"; ctx.fillText("Bring a board", p[0], p[1] + 14);
+      const fixer = players.find(pl => pl.rep > 0 && pl.repAt === sl.i);
+      if (fixer) ring(p[0] + 56, p[1], fixer.rep / REPAIR_T, "#bff0c0");
+    }
+  }
+
 
   // During the raid, ready defenses go up by themselves; if the fort is full they wait in the yard until a spot opens
   // A defense finished during the raid: stop the game and let the player place it (the place tray and yellow
@@ -902,7 +937,7 @@
       }
     }
     for (let i = raiders.length - 1; i >= 0; i--) {
-      const r = raiders[i], s = slots[r.slot], d = E[r.type], sp = d.sp * (cfg.pace || 1) * SG.slowAt(cfg.scen, r.x) * dt;
+      const r = raiders[i], s = slots[r.slot], d = E[r.type], sp = d.sp * (cfg.pace || 1) * SG.slowAt(cfg.scen, r.x) * (craters.some(c => Math.hypot(c.x - r.x, c.y - r.y) < 0.85) ? 0.5 : 1) * dt;
       if (!wadeTip && SG.slowAt(cfg.scen, r.x) < 1) { wadeTip = true; const q = I.toScreen(r.x, r.y, 50); FX.float(cfg.scen.moat ? "Slowed in the moat!" : "Slowed in the river!", q[0], q[1], "#bfe6ff", 18); }
       r.dizzy = Math.max(0, r.dizzy - dt);
       if (r.state === "walk") {
@@ -963,6 +998,7 @@
       }
     }
     updateTowers(dt);
+    for (let i = craters.length - 1; i >= 0; i--) if ((craters[i].t -= dt) <= 0) craters.splice(i, 1);
     for (let i = rocks.length - 1; i >= 0; i--) {
       const k = rocks[i]; k.t += dt / k.dur;
       if (k.t < 1) continue;
@@ -976,6 +1012,10 @@
       if (k.target && raiders.includes(k.target) && active(k.target)) hitEnemy(k.target, k.dmg);
       else FX.float("Miss", p[0], p[1] - 10, "#fff", 14);
       if (k.splash) for (const r of raiders) if (r !== k.target && active(r) && Math.hypot(r.x - k.tx, r.y - k.ty) < 0.9) hitEnemy(r, k.dmg / 2);
+      // level 3 catapult: the rock leaves a crater that slows enemies for a while
+      if (k.crater && k.tx > 10.8) craters.push({ x: k.tx, y: k.ty, t: 7 });
+      // level 3 ballista: the bolt goes on through to the next enemy behind
+      if (k.pierce && k.target) { const n = raiders.filter(r => r !== k.target && active(r) && r.x > k.tx - 0.3 && Math.hypot(r.x - k.tx, r.y - k.ty) < 1.8).sort((a, b) => Math.hypot(a.x - k.tx, a.y - k.ty) - Math.hypot(b.x - k.tx, b.y - k.ty))[0]; if (n) hitEnemy(n, k.dmg * 0.7); }
     }
     if (hearts <= 0) return endRound(true);
     if (!spawnQ.length && !raiders.some(active) && !rocks.length) endRound(false);
@@ -987,7 +1027,8 @@
       c.arm = Math.max(0, c.arm - dt * 3); c.pull = Math.max(0, c.pull - dt * 4);
       c.t -= dt; if (c.t > 0) continue;
       const T = TOWERS[c.spot], cx = T.x + 0.9, cy = T.y + 0.9, bal = c.kind === "ballista";
-      const range = bal ? 9 + c.q / 30 : 6 + c.q / 25;
+      const lv = c.lv || 1, rate = [1.45, 1, 0.75][lv - 1], hit = [0.65, 1, 1.2][lv - 1];
+      const range = (bal ? 9 + c.q / 30 : 6 + c.q / 25) + (lv - 1);
       const inRange = raiders.filter(r => active(r) && r.x > 10.6 && Math.hypot(r.x - cx, r.y - cy) < range + 4);
       if (!inRange.length) continue;
       const tgt = bal ? inRange.sort((a, b) => (pri[b.type] - pri[a.type]) || (a.x - b.x))[0]
@@ -995,12 +1036,12 @@
       const miss = Math.random() < (100 - c.q) / (bal ? 200 : 150);
       c.ang = Math.atan2((tgt.y - cy) * 16 + (tgt.x - cx) * 16, (tgt.x - cx) * 32 - (tgt.y - cy) * 32);
       if (bal) {
-        c.t = 1.3 * (2 - c.q / 100); c.pull = 1;
-        rocks.push({ bolt: true, fx: cx, fy: cy, tx: tgt.x + (miss ? 0.8 : 0), ty: tgt.y + (miss ? -0.6 : 0), t: 0, dur: 0.35, target: miss ? null : tgt, dmg: 2 });
+        c.t = 1.3 * (2 - c.q / 100) * rate; c.pull = 1;
+        rocks.push({ bolt: true, fx: cx, fy: cy, tx: tgt.x + (miss ? 0.8 : 0), ty: tgt.y + (miss ? -0.6 : 0), t: 0, dur: 0.35, target: miss ? null : tgt, dmg: 2 * hit, pierce: lv >= 3 });
         S.pick();
       } else {
-        c.t = 2.6 * (2 - c.q / 100); c.arm = 1;
-        rocks.push({ fx: cx, fy: cy, tx: tgt.x + (miss ? 1.2 : 0), ty: tgt.y + (miss ? 0.6 : 0), t: 0, dur: 0.8, target: miss ? null : tgt, dmg: 1.5, splash: true });
+        c.t = 2.6 * (2 - c.q / 100) * rate; c.arm = 1;
+        rocks.push({ fx: cx, fy: cy, tx: tgt.x + (miss ? 1.2 : 0), ty: tgt.y + (miss ? 0.6 : 0), t: 0, dur: 0.8, target: miss ? null : tgt, dmg: 1.5 * hit, splash: true, crater: lv >= 3 });
         S.thud();
       }
     }
@@ -1043,17 +1084,15 @@
     phase = "summary";
     let standing = 0, close = 0;
     for (const s of slots) for (const L of s.layers) { standing++; if (L.hp < L.max * 0.15) close++; }
-    const standCoins = lost ? 0 : standing * 3;
+    const standCoins = lost ? 0 : standing;
     G.coins += standCoins;
     const stars = lost ? 0 : hearts === 3 && roundStats.broke === 0 ? 3 : hearts === 3 ? 2 : 1;
     const lines = [["Enemies stopped", roundStats.stopped], ["Defenses standing", standing + (lost ? "" : "  (+" + standCoins + ")")], ["Clean boards", roundStats.clean]];
-    if (roundStats.patched) lines.push(["Patches", roundStats.patched]);
     if (roundStats.early) lines.push(["Early start bonus", "+" + roundStats.early]);
     lines.push(["Coins this wave", "+" + (G.coins - roundStartCoins)]);
     let note = "", goal = null, title = null;
     if (!lost && (close || hearts === 1)) note = "Close! One more hit and they were in.";
     if (lost) note = "You keep your coins. Build stronger and try again.";
-    let resetFort = false;
     if (!lost) {
       hev("wave", { stars, power: roundStats.power, level: G.level, wave: G.wave });
       G.round++; G.lvl.stars.push(stars);
@@ -1062,7 +1101,7 @@
         G.quickBest = Math.max(G.quickBest || 0, G.level * 1000 + G.wave);
         if (G.level > 5) G.wave++;
         else if (G.wave < SG.WAVES_PER_LEVEL) G.wave++;
-        else { title = levelName() + " cleared!"; G.level++; G.wave = 1; G.lvl = { stars: [], q: [] }; resetFort = true; note = "Next: " + (G.level <= 5 ? "Level " + G.level + ", " + SG.SCEN[G.level - 1].name : "Endless waves") + "."; }
+        else { title = levelName() + " cleared!"; G.level++; G.wave = 1; G.lvl = { stars: [], q: [] }; note = "Next: " + (G.level <= 5 ? "Level " + G.level + ", " + SG.SCEN[G.level - 1].name : "Endless waves") + "."; }
       } else {
       G.best = Math.max(G.best, G.level * 1000 + G.wave);
       if (G.level > 5) G.wave++;
@@ -1076,7 +1115,7 @@
         title = pass ? (G.level === 5 ? "The siege is beaten!" : levelName() + " complete!") : levelName() + " not passed";
         note = pass ? (G.level === 5 ? "Endless rounds next. The enemy changes every 10 waves." : "Next: " + SG.SCEN[G.level].name + ".") : "Play the level again. You keep your coins and tools.";
         if (pass) { SD.Hook.ev("level", { level: G.level }); G.level++; }
-        G.wave = 1; G.lvl = { stars: [], q: [] }; resetFort = true;
+        G.wave = 1; G.lvl = { stars: [], q: [] };
       }
       }
       save();
@@ -1086,7 +1125,6 @@
     const daily = SD.Hook.daily(), dl = daily && { text: daily.text, n: Math.min(G.daily.n, daily.n), of: daily.n, done: G.daily.done, coins: SD.Hook.DAILY_COINS };
     setTimeout(() => SD.UI.summary({ title: title || (lost ? "They got in!" : levelName() + ", Wave " + (G.level > 5 ? G.wave - 1 : G.wave === 1 ? SG.WAVES_PER_LEVEL : G.wave - 1) + " held!"), lost, stars, lines, note, goal, daily: dl }, () => {
       if (lost) { const sn = JSON.parse(snapshot); slots = sn.slots; cats = sn.cats; yard = sn.yard; decoys = sn.decoys; startBuild(true); return; }
-      if (resetFort) { slots = freshSlots(); cats = []; decoys = []; }
       phase = "shop";
       SD.UI.shop(G, () => startBuild(false));
     }), 700);
@@ -1166,6 +1204,7 @@
       ctx.beginPath(); ctx.ellipse(p[0], p[1] - 1, 15 * k, 6 * k, 0, 0, 7); ctx.stroke();
       ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.ellipse(p[0], p[1], 23 * k, 9 * k, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     } }));
+    drawCraters();
     items.sort((a, b) => a.key - b.key).forEach(it => it.draw());
     for (const k of rocks) {
       const x = k.fx + (k.tx - k.fx) * k.t, y = k.fy + (k.ty - k.fy) * k.t;
@@ -1217,7 +1256,21 @@
     ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(x - 16, y, 32, 5);
     ctx.fillStyle = f > 0.5 ? "#5cd16a" : f > 0.25 ? "#f2b632" : "#ff6b5b"; ctx.fillRect(x - 16, y, 32 * Math.max(0, f), 5);
   }
+  // tower level: gold pips on a small tag above the tower
   function drawCat(c) {
+    drawCatBody(c);
+    const T = TOWERS[c.spot], lv = c.lv || 1, p = I.toScreen(T.x + 1, T.y + 1, 78);
+    ctx.fillStyle = "rgba(40,26,14,.8)"; A.rr(ctx, p[0] - 7 - lv * 7, p[1] - 8, 14 + lv * 14, 16, 6);
+    for (let i = 0; i < lv; i++) { const x = p[0] - (lv - 1) * 7 + i * 14; ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.moveTo(x, p[1] - 5); ctx.lineTo(x + 5, p[1]); ctx.lineTo(x, p[1] + 5); ctx.lineTo(x - 5, p[1]); ctx.closePath(); ctx.fill(); }
+  }
+  function drawCraters() {
+    for (const c of craters) {
+      const p = I.toScreen(c.x, c.y, 0), a = Math.min(1, c.t / 2);
+      ctx.globalAlpha = a; ctx.fillStyle = "#6b4a2f"; ctx.beginPath(); ctx.ellipse(p[0], p[1], 22, 10, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#4a3422"; ctx.beginPath(); ctx.ellipse(p[0], p[1] + 1, 14, 6, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    }
+  }
+  function drawCatBody(c) {
     const T = TOWERS[c.spot];
     if (c.kind === "ballista") {
       I.drawSprite(ctx, A.ballistaBase(c.species), T.x, T.y, 0);
@@ -1291,6 +1344,7 @@
       }
     }
     if (phase === "place" || midPlace) drawTargets();
+    if (phase === "build") drawRepairs();
     const gs = players.map(pl => as(pl, guideTarget));
     gs.forEach((g, i) => {
       if (!g) return;
@@ -1472,7 +1526,7 @@
     if (phase === "defend") {
       ctx.fillStyle = "rgba(40,26,14,.72)"; ctx.fillRect(0, twoOn() && owned("safety") ? 500 : 514, SPX - 14, 40);
       ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "#fff7e6";
-      ctx.fillText(pile.length ? "Keep building!  Click a wall to patch it (" + pile.length + " bd at assembly)" : yard.length ? "Fort is full. Ready defenses wait for a spot to open." : "Keep building! The raid stops so you can place each new defense.", 12, 528);
+      ctx.fillText(yard.length ? "Fort is full. Ready defenses wait for a spot to open." : "Keep building! The raid stops so you can place each new defense.", 12, 528);
       if (owned("safety")) gearRow(true);
     }
     if (phase === "build") {
@@ -1538,6 +1592,7 @@
     for (const t of targets(def)) {
       ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(t.x, t.y, 26 * b, 13 * b, 0, 0, 7); ctx.stroke();
       ctx.strokeStyle = "rgba(60,40,20,.6)"; ctx.lineWidth = 1.5; ctx.stroke();
+      if (t.up) { ctx.textAlign = "center"; label("Level " + t.up, t.x, t.y - 18, "#ffd166", 14); }
     }
   }
   function gearRow() {
@@ -1583,7 +1638,7 @@
     else if (phase === "build") {
       if (!choosing()) { // the layout quiz and the fastener choice stop the clock and the shop
         time -= dt; if (time <= 0) { time = 0; endBuild(false); }
-        movePlayers(dt); updateStations(dt);
+        movePlayers(dt); updateStations(dt); repairCheck(dt);
       }
       if (stations.layout.board && !stations.layout.done && !layoutGame) startLayout();
     } else if (phase === "defend" && !choosing()) {
@@ -1676,7 +1731,7 @@
       st, pile: pile.map(plain), yard, made: madeList(), slots, cats, decoys, placeQ, placeSel, raiders,
       rocks: rocks.map(k => Object.assign({}, k, { target: null })), drying: drying.map(d => ({ b: plain(d.b), t: d.t })),
       asm: assembling && { recipe: assembling.recipe, work: assembling.work, dur: assembling.dur, blocked: assembling.blocked, boards: assembling.boards.map(plain), fast: assembling.fast.id },
-      lay: layoutGame, mp: midPlace, bn: banner && { text: banner.text, sub: banner.sub }, close: closeNow && closeNow.kind, busy: SD.UI.busy(), fx: SD.Coop.takeFx()
+      lay: layoutGame, mp: midPlace, cr: craters, bn: banner && { text: banner.text, sub: banner.sub }, close: closeNow && closeNow.kind, busy: SD.UI.busy(), fx: SD.Coop.takeFx()
     };
   }
   let lastSnapKey = "", lastBanner = "", lastSend = 0, lastPos = "";
@@ -1699,7 +1754,7 @@
     raiders = s.raiders.map(r => { const o = old[r.id]; r.tx = r.x; r.ty = r.y; if (o) { r.x = o.x; r.y = o.y; } return r; });
     rocks = s.rocks; drying = s.drying.map(d => ({ b: revive(d.b), t: d.t }));
     assembling = s.asm && Object.assign({}, s.asm, { boards: s.asm.boards.map(revive), fast: SD.FASTENERS.find(f => f.id === s.asm.fast) });
-    layoutGame = s.lay || null; midPlace = !!s.mp;
+    layoutGame = s.lay || null; midPlace = !!s.mp; craters = s.cr || [];
     const bk = s.bn ? s.bn.text + s.bn.sub : "";
     if (bk && bk !== lastBanner) banner = { text: s.bn.text, sub: s.bn.sub, t: 0 };
     lastBanner = bk;
@@ -1735,7 +1790,6 @@
     if (shopOn() && recipeAt(mx, my)) { SD.Coop.send("in", { recipe: recipeAt(mx, my) }); return; }
     if (phase === "build" && mx > 830 && my > 492) SD.Coop.send("in", { raid: 1 });
     if (phase === "defend" && my > 496 && mx > SPX) { SPEEDS.forEach((n, i) => { if (mx > SPX + i * 60 && mx < SPX + i * 60 + 54) setSpeed(n); }); return; }
-    if (phase === "defend") laneSlots().forEach((s, i) => { const p = I.toScreen(10.2, s.i * 2 + 1, 40); if (Math.hypot(wx(mx) - p[0], wy(my) - p[1]) < 40) SD.Coop.send("in", { patch: i + 1 }); });
   }
   // Host: the friend's position and actions
   function remoteIn(m) {
@@ -1757,7 +1811,6 @@
       if ((mx > 800 && my > 492) || (my > 462 && my < 530 && mx < 16 + placeQ.length * 66)) midClick(mx, my);
       else { const def = placeQ[placeSel], t = def && targets(def).find(t => Math.hypot(px - t.x, py - t.y) < 34); if (t) midPlaceOne(def, t); }
     }
-    else if (phase === "defend" && m.patch) patch(laneSlots()[m.patch - 1]);
     if (phase === "defend" && m.speed) setSpeed(m.speed);
   }
   function remoteTick(now) {
@@ -1768,14 +1821,14 @@
   // On its own timer, so a host tab in the background still keeps its friend connected
   setInterval(() => { if (remote) remoteTick(performance.now()); }, 40);
   function startHost(info) {
-    if (!careerStash) careerStash = { level: G.level, wave: G.wave, lvl: G.lvl }; // two players: a quick game from here
+    if (!careerStash) careerStash = { level: G.level, wave: G.wave, lvl: G.lvl, fort: JSON.parse(JSON.stringify(fortData())) }; // two players: a quick game from here
     remote = { name: info.name || "Player 2", last: performance.now(), boosts: (info.boosts || []).filter(id => BOOSTS.includes(id)) };
     setPlayers(); if (players[1]) players[1].look = info.look;
     players[0].look = myLook();
   }
   function myLook() { const L = SD.Hook.look; return { shirt: L("shirt").col, apron: L("apron").col, hat: L("hat").id, hatCol: L("hat").col }; }
   function startGuest() {
-    coopStash = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades.slice(), seen: G.seen, best: G.best, mastery: G.mastery };
+    coopStash = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades.slice(), seen: G.seen, best: G.best, mastery: G.mastery, fort: JSON.parse(JSON.stringify(fortData())) };
     guest = {}; remote = null; setPlayers();
     players[1].x = START[1][0]; players[1].y = START[1][1];
   }
@@ -1796,6 +1849,6 @@
     setLevel: (l, w) => { G.level = l; G.wave = w || 1; slots = freshSlots(); cats = []; decoys = []; startBuild(false); },
     placeAll: () => { autoPlaceAll(); startDefend(); }, targets: () => placeQ[placeSel] ? targets(placeQ[placeSel]) : [], placeClick,
     speed: n => { if (n) speed = n; return speed; },
-    defs: () => ({ slots, cats, decoys, pile: pile.length, raiders, hearts }), patch: i => patch(laneSlots()[i])
+    defs: () => ({ slots, cats, decoys, pile: pile.length, raiders, hearts }), repair: (i, dt) => { players[0].x = repairSpot(laneSlots()[i])[0]; players[0].y = repairSpot(laneSlots()[i])[1]; repairCheck(dt || 2); }
   };
 })();

@@ -69,11 +69,11 @@
   // Defenses. parts: boards that need a special step (S curve, D holes, M routed). where: gap, tower or field.
   const RECIPES = {
     wall: { name: "Plank wall", short: "Wall", boards: 3, round: 1, where: "gap" },
-    post: { name: "Braced post", short: "Post", boards: 2, round: 2, where: "gap" },
+    post: { name: "Braced post", short: "Post", boards: 2, round: 1, where: "gap" },
     decoy: { name: "Decoy", short: "Decoy", boards: 2, round: 2, where: "field", parts: { S: 2 } },
-    gate: { name: "Fort gate", short: "Gate", boards: 4, round: 3, where: "gap", parts: { D: 2, M: 1 } },
-    catapult: { name: "Catapult", short: "Catapult", boards: 4, round: 3, where: "tower", parts: { S: 1, D: 1 } },
-    ballista: { name: "Ballista", short: "Ballista", boards: 3, round: 4, where: "tower", parts: { D: 2, M: 1 } }
+    gate: { name: "Fort gate", short: "Gate", boards: 4, round: 2, where: "gap", parts: { D: 2, M: 1 } },
+    catapult: { name: "Catapult", short: "Catapult", boards: 4, round: 2, where: "tower", parts: { S: 1, D: 1 } },
+    ballista: { name: "Ballista", short: "Ballista", boards: 3, round: 3, where: "tower", parts: { D: 2, M: 1 } }
   };
   const PART_WORD = { S: "curve", D: "holes", M: "routed" };
 

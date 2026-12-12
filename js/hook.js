@@ -16,7 +16,7 @@
     { id: "perfect5", name: "Fortress", how: "Get 3 stars on 5 waves.", test: st => st.perfect >= 5 },
     { id: "rams", name: "Ram stopper", how: "Stop 5 rams.", test: st => (st.stop_ram || 0) >= 5 },
     { id: "tower", name: "Tower toppler", how: "Stop a siege tower.", test: st => (st.stop_siege || 0) >= 1 },
-    { id: "patch", name: "Quick fix", how: "Patch 10 walls in raids.", test: st => st.patch >= 10 },
+    { id: "patch", name: "Quick fix", how: "Repair 10 walls.", test: st => st.patch >= 10 },
     { id: "glue", name: "Glue it", how: "Build 5 defenses with glue.", test: st => st.glue >= 5 },
     { id: "strong", name: "Built right", how: "Build a defense with strength 95 or more.", test: (st, e) => e.name === "built" && e.str >= 95 },
     { id: "level3", name: "Moat crosser", how: "Finish Level 3.", test: st => st.levels >= 3 },
@@ -34,7 +34,7 @@
     { id: "stop", text: "Stop 20 enemies", stat: "stop", n: 20 },
     { id: "waves", text: "Hold 2 waves", stat: "wave", n: 2 },
     { id: "perfect", text: "Get 3 stars on a wave", stat: "perfect", n: 1 },
-    { id: "patch", text: "Patch 3 walls in raids", stat: "patch", n: 3 },
+    { id: "patch", text: "Repair 3 walls", stat: "patch", n: 3 },
     { id: "screws", text: "Build 2 defenses with screws", stat: "screwBuilt", n: 2 },
     { id: "sweep", text: "Sweep up 5 times", stat: "sweep", n: 5, from: 3 },
     { id: "gear", text: "Gear on fast, 3 rounds", stat: "quickGear", n: 3, from: 4 }
