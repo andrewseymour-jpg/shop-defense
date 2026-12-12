@@ -10,7 +10,11 @@ For a class on Chromebooks, connect it to a free Supabase project (about 10 minu
    Pick a region near your school.
 2. In the project, open **SQL Editor**, click **New query**, paste all of
    `supabase/schema.sql` and click **Run**. It is safe to run again later.
-3. Open **Project Settings > API**. Copy the **Project URL** and the **anon public** key.
+3. Open **Project Settings > API Keys**. Copy the key: on the **Legacy API Keys** tab, the
+   **anon public** key (starts with `eyJ`) if it's there, otherwise the **Publishable key**
+   (starts with `sb_publishable_`). Never use the secret or service_role key.
+4. Open **Project Settings > Data API** (or **API**) and copy the **Project URL**
+   (like `https://abcdefgh.supabase.co`).
 
 ## 2. Connect the game
 
@@ -24,13 +28,31 @@ SD.CONFIG = {
 };
 ```
 
-Then bump `js/config.js?v=` in `index.html` and `teacher.html` and publish the game again.
+Then bump `js/config.js?v=` in `index.html` and `teacher.html`.
+
+## 3. Host the game on a normal website
+
+Pages on claude.ai can't connect to other servers, so the claude.ai copy always stays in
+demo mode. Put the game folder on any static host instead. Netlify is free and simple:
+
+1. Sign in at netlify.com with GitHub.
+2. **Add new site > Import an existing project > GitHub**, pick the `shop-defense` repository
+   (allow Netlify to see it), branch `claude/practical-lamport-3p8mps`.
+3. Leave the build command empty and set the publish directory to `/` (the repository's top).
+4. Deploy. You get an address like `https://shop-defense-123.netlify.app`. The teacher page is
+   that address plus `/teacher.html`. Every push to that branch updates the site.
+
+Cloudflare Pages works the same way. GitHub Pages needs the repository to be public, or a GitHub
+Pro account (free for teachers through GitHub Education).
+
+Check from a student Chromebook that the school's web filter allows the game's address and
+`*.supabase.co`.
 The anon key is meant to be public: with it, a browser can only call the game's `sd_*`
 functions. Students can't read the tables or anyone's PIN.
 
-## 3. Make your class
+## 4. Make your class
 
-Open `teacher.html` (the same address as the game, with `teacher.html` at the end).
+Open `teacher.html` on the hosted site (the game's address with `/teacher.html` at the end).
 Under **Make a new class**, type a class name and a teacher password. You get a
 6-letter class code. One class per period works well.
 
@@ -56,6 +78,16 @@ Supabase's free plan allows about 100 live messages a second for the whole proje
 One pair playing together uses about 6 to 15, so about 6 pairs can play online at the same
 time on the free plan. For more, lower `coopHz` in `js/config.js` (5 still plays fine) or use a
 paid plan. Playing two on one keyboard (the **2 players** button) needs no server at all.
+
+## If something doesn't work
+
+- **"Can't reach the class server"**: check the Project URL in `js/config.js` (no extra `/rest/v1`
+  at the end) and that the project isn't paused (free projects pause after a week without use;
+  open the dashboard and click **Restore**).
+- **"Could not find the function"**: the SQL didn't run fully. Run `supabase/schema.sql` again.
+- **Signing in works but playing together doesn't connect**: in Supabase, open **Realtime >
+  Settings** and make sure public channels are allowed (not "private channels only"). If you used
+  the publishable key, try the legacy anon key instead.
 
 ## Privacy
 

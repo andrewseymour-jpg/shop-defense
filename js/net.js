@@ -4,6 +4,8 @@
 (function () {
   const C = SD.CONFIG || {};
   const online = !!(C.supabaseUrl && C.supabaseKey);
+  // Older projects give an "anon" key (a JWT, starts with eyJ); newer ones a "publishable" key (sb_publishable_...), which goes only in the apikey header
+  const jwt = /^eyJ/.test(C.supabaseKey || "");
   const SKEY = "sd_session_v1";
 
   async function rpc(fn, args) {
@@ -12,7 +14,7 @@
     try {
       r = await fetch(C.supabaseUrl.replace(/\/$/, "") + "/rest/v1/rpc/" + fn, {
         method: "POST",
-        headers: { apikey: C.supabaseKey, Authorization: "Bearer " + C.supabaseKey, "Content-Type": "application/json" },
+        headers: Object.assign({ apikey: C.supabaseKey, "Content-Type": "application/json" }, jwt ? { Authorization: "Bearer " + C.supabaseKey } : {}),
         body: JSON.stringify(args)
       });
     } catch (e) { throw new Error("Can't reach the class server"); }

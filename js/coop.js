@@ -24,7 +24,7 @@
       ws = new WebSocket(url);
       ws.onopen = () => {
         ws.send(JSON.stringify({ topic, event: "phx_join", ref: String(++ref), join_ref: "1",
-          payload: { config: { broadcast: { self: false, ack: false }, presence: { key: "" }, private: false }, access_token: C.supabaseKey } }));
+          payload: Object.assign({ config: { broadcast: { self: false, ack: false }, presence: { key: "" }, private: false } }, /^eyJ/.test(C.supabaseKey) ? { access_token: C.supabaseKey } : {}) }));
         hb = setInterval(() => { if (ws.readyState === 1) ws.send(JSON.stringify({ topic: "phoenix", event: "heartbeat", payload: {}, ref: String(++ref) })); }, 25000);
       };
       ws.onmessage = e => {
