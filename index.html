@@ -78,7 +78,7 @@ button.alt{background:#3c8dd6;box-shadow:0 4px 0 #245a8f}
 .tFoot{margin-top:10px;font-size:13px;color:#7a5a3a}.tFoot a{color:#3c8dd6;font-weight:800}
 button.big{flex-shrink:0}
 #titleBody,#menuBody{position:relative}.fsBtn{position:absolute;background:#3c8dd6;color:#fff;border:0;cursor:pointer;box-shadow:0 3px 0 #245a8f;top:10px;right:10px;width:40px;height:40px;padding:6px;border-radius:9px;display:flex;align-items:center;justify-content:center}.fsBtn .mi{width:24px;height:24px;margin:0}
-#ovMenu{z-index:4}#ovClass{z-index:3}.menuList{display:flex;flex-direction:column;gap:7px;margin:10px auto 4px;width:330px}.menuList button{display:flex;justify-content:space-between;align-items:center;font-size:19px;padding:6px 18px}.menuList small{font:800 13px Nunito,sans-serif;opacity:.8}.menuList .mi{width:26px;height:26px;margin-right:12px;flex-shrink:0}.menuList .ml{flex:1;text-align:left}.toolGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:460px;margin:12px auto 8px}.toolGrid button{font-size:16px;padding:7px 10px}.toolGrid button:disabled{opacity:.4;cursor:default}#ovMenu select{font:inherit;font-size:16px;padding:6px 8px;border:3px solid #e2c48e;border-radius:10px;background:#fff;color:#3b2a1e}
+#menuBody .note{max-width:270px;margin:8px auto 0;font-size:12px;line-height:1.35}#menuBody h2{margin:2px 0 0}#ovMenu{z-index:4}#ovClass{z-index:3}.menuList{display:flex;flex-direction:column;gap:5px;margin:8px auto 4px;width:270px}.menuList button{display:flex;justify-content:space-between;align-items:center;font-size:16px;padding:6px 12px;border-radius:9px}.menuList button.alt{background:#fff;color:#3b2a1e;box-shadow:none;border:2px solid #e6d6b8}.menuList button.alt:hover,.menuList button.alt:focus-visible{background:#fff4dc;border-color:#d9b77a}.menuList button.alt .mi{color:#3c8dd6}.menuList small{font:800 11px Nunito,sans-serif;opacity:.7;background:rgba(0,0,0,.08);border-radius:5px;padding:1px 6px;min-width:12px;text-align:center}.menuList .mi{width:19px;height:19px;margin-right:10px;flex-shrink:0}.menuList .ml{flex:1;text-align:left}.toolGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:460px;margin:12px auto 8px}.toolGrid button{font-size:16px;padding:7px 10px}.toolGrid button:disabled{opacity:.4;cursor:default}#ovMenu select{font:inherit;font-size:16px;padding:6px 8px;border:3px solid #e2c48e;border-radius:10px;background:#fff;color:#3b2a1e}
 #ovBook{z-index:5}.tabs{display:flex;gap:8px;margin:10px 0}.tabs button{font:inherit;font-weight:800;border:3px solid #e2c48e;background:#fff;border-radius:10px;padding:6px 14px;cursor:pointer;color:#3b2a1e}.tabs button.on{border-color:#d9483b;background:#ffe9d6}
 .bookGrid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 .entry{width:150px;background:#fff;border:3px solid #e2c48e;border-radius:12px;padding:8px;text-align:center}.entry canvas{width:64px;height:64px}.entry b{display:block;font-size:15px}.entry small{display:block;font-size:12px;color:#7a5a3a;line-height:1.25}
@@ -108,7 +108,7 @@ button.big{flex-shrink:0}
   <div class="ov" id="ovClass"><div class="panel" style="width:640px;text-align:center" id="classBody"></div></div>
   <div class="ov" id="ovCoop"><div class="panel" style="text-align:center;min-width:380px"><h2 id="coopText">Waiting...</h2><button class="big" id="coopLeave">Leave</button></div></div>
   <div class="ov" id="ovTitle"><div class="panel" id="titleBody"></div></div>
-  <div class="ov" id="ovMenu"><div class="panel" style="text-align:center;min-width:400px" id="menuBody"></div></div>
+  <div class="ov" id="ovMenu"><div class="panel" style="text-align:center;min-width:330px" id="menuBody"></div></div>
   <div id="coopBanner"></div>
   <canvas id="toastCv" width="960" height="540" style="position:absolute;inset:0;pointer-events:none;z-index:10"></canvas>
 </div></div>
@@ -120,12 +120,12 @@ button.big{flex-shrink:0}
 <script src="js/scene.js?v=4"></script>
 <script src="js/closeup.js?v=3"></script>
 <script src="js/board.js?v=8"></script>
-<script src="js/siege.js?v=7"></script>
+<script src="js/siege.js?v=8"></script>
 <script src="js/hook.js?v=6"></script>
 <script src="js/book.js?v=2"></script>
 <script src="js/net.js?v=5"></script>
 <script src="js/coop.js?v=4"></script>
 <script src="js/ui.js?v=21"></script>
-<script src="js/game.js?v=29"></script>
+<script src="js/game.js?v=30"></script>
 </body>
 </html>

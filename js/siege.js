@@ -5,8 +5,8 @@
   // Five levels, three waves each. After level 5: endless, the scenario changes every 10 waves.
   const SCEN = [
     { id: "camp", name: "Raider camp", note: "Raiders charge the walls." },
-    { id: "river", name: "River crossing", note: "Rain: more wet wood. Ladders! A braced post stops them.", rain: true, river: true },
-    { id: "moat", name: "The moat", note: "The moat slows them. They bring catapults.", moat: true },
+    { id: "river", name: "River crossing", note: "The river slows them: more time to hit them. Rain wets the wood. Ladders: a braced post stops them.", rain: true, river: true },
+    { id: "moat", name: "The moat", note: "The moat slows them right at the wall. They bring catapults.", moat: true },
     { id: "rams", name: "Battering rams", note: "Rams hit hard. Stop them early." },
     { id: "siege", name: "Full siege", note: "Everything at once. Siege towers!" }
   ];
@@ -135,17 +135,25 @@
     const A = SD.Art;
     if (e.type === "raider" || e.type === "big") return A.raider(ctx, sx, sy, e, t);
     if (e.type === "ladder") {
-      // ladder carried, or leaning on the wall while climbing
-      ctx.save(); ctx.translate(sx, sy);
-      const lean = e.state === "climb";
-      ctx.rotate(lean ? 0.35 : -1.2);
-      const h = 70;
-      ctx.strokeStyle = OL; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(-8, -h); ctx.moveTo(8, 0); ctx.lineTo(8, -h); ctx.stroke();
-      ctx.strokeStyle = "#c9a26a"; ctx.lineWidth = 3; ctx.stroke();
-      ctx.strokeStyle = OL; ctx.lineWidth = 2; ctx.beginPath(); for (let y = -8; y > -h; y -= 11) { ctx.moveTo(-8, y); ctx.lineTo(8, y); } ctx.stroke();
-      ctx.restore();
-      const up = e.state === "climb" ? -Math.min(1, e.climbT / ENEMY.ladder.climb) * 40 : 0;
-      A.raider(ctx, sx + 6 + up * -0.3, sy + up, e, t);
+      // The wall is up and to the left of a raider (they walk toward -x, which on screen is up-left).
+      // Carried: the ladder rides on the shoulder, pointing the way they walk.
+      // Climbing: the foot stands out from the wall and the top leans into it; the raider goes up the rungs.
+      const ladder = (x, y, a, from, to) => {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+        ctx.strokeStyle = OL; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-7, from); ctx.lineTo(-7, to); ctx.moveTo(7, from); ctx.lineTo(7, to); ctx.stroke();
+        ctx.strokeStyle = "#c9a26a"; ctx.lineWidth = 3; ctx.stroke();
+        ctx.strokeStyle = OL; ctx.lineWidth = 2; ctx.beginPath(); for (let y = from - 6; y > to; y -= 10) { ctx.moveTo(-7, y); ctx.lineTo(7, y); } ctx.stroke();
+        ctx.restore();
+      };
+      if (e.state === "climb") {
+        const a = -0.5, bx = sx + 12, by = sy + 2, f = Math.min(1, e.climbT / ENEMY.ladder.climb), d = f * 46;
+        ladder(bx, by, a, 0, -72);
+        A.raider(ctx, bx + Math.sin(a) * d, by - Math.cos(a) * d, e, t);
+      } else {
+        A.raider(ctx, sx, sy, e, t);
+        const a = e.flee ? 2.034 : -1.107;
+        ladder(sx, sy - 26, a, 26, -42);
+      }
       return;
     }
     if (e.type === "ram") {

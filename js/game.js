@@ -42,7 +42,7 @@
     has(id) { return this.upgrades.includes(id); }
   };
   function freshSlots() { return [0, 1, 2, 3, 4].map(i => ({ i, gap: false, layers: [], post: null })); }
-  let made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
+  let wadeTip = false, made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
   let cfg = null, placeSel = 0, endNote = null;
   let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
   let player, players = [], stations, coopStash = null, remote = null, guest = null, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
@@ -792,7 +792,7 @@
 
   // ---------- Defend ----------
   function startDefend() {
-    phase = "defend"; defendT = 0; warpDone = false; lastGroup = 0;
+    phase = "defend"; defendT = 0; warpDone = false; lastGroup = 0; wadeTip = false;
     const gaps = laneSlots(), list = [];
     for (const t in cfg.enemies) for (let i = 0; i < cfg.enemies[t]; i++) list.push(t);
     // light enemies first, heavy ones later
@@ -873,6 +873,7 @@
     }
     for (let i = raiders.length - 1; i >= 0; i--) {
       const r = raiders[i], s = slots[r.slot], d = E[r.type], sp = d.sp * (cfg.pace || 1) * SG.slowAt(cfg.scen, r.x) * dt;
+      if (!wadeTip && SG.slowAt(cfg.scen, r.x) < 1) { wadeTip = true; const q = I.toScreen(r.x, r.y, 50); FX.float(cfg.scen.moat ? "Slowed in the moat!" : "Slowed in the river!", q[0], q[1], "#bfe6ff", 18); }
       r.dizzy = Math.max(0, r.dizzy - dt);
       if (r.state === "walk") {
         r.walk += dt * 9;
@@ -1124,7 +1125,17 @@
     cats.forEach(c => { const T = TOWERS[c.spot]; items.push({ key: T.x + T.y + 1.8, draw: () => drawCat(c) }); });
     decoys.forEach(d => items.push({ key: 13.6 + d.slot * 2 + 1, draw: () => drawDecoy(d) }));
     players.forEach(pl => items.push({ key: pl.x + pl.y, draw: () => drawPlayer(pl) }));
-    raiders.forEach(r => items.push({ key: r.x + r.y, draw: () => { const p = I.toScreen(r.x, r.y, 0); SG.drawEnemy(ctx, p[0], p[1], r, clock); } }));
+    raiders.forEach(r => items.push({ key: r.x + r.y, draw: () => {
+      const p = I.toScreen(r.x, r.y, 0), wet = SG.slowAt(cfg.scen, r.x) < 1;
+      if (!wet) return SG.drawEnemy(ctx, p[0], p[1], r, clock);
+      // wading: drawn a little lower with the water over their legs and rings around them, so it reads as slow going
+      SG.drawEnemy(ctx, p[0], p[1] + 7, r, clock);
+      const k = 1 + Math.sin(clock * 5 + r.y * 3) * 0.12;
+      ctx.fillStyle = "rgba(70,140,200,.85)"; ctx.beginPath(); ctx.ellipse(p[0], p[1] - 1, 15, 6, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = "rgba(225,245,255,.9)"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(p[0], p[1] - 1, 15 * k, 6 * k, 0, 0, 7); ctx.stroke();
+      ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.ellipse(p[0], p[1], 23 * k, 9 * k, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+    } }));
     items.sort((a, b) => a.key - b.key).forEach(it => it.draw());
     for (const k of rocks) {
       const x = k.fx + (k.tx - k.fx) * k.t, y = k.fy + (k.ty - k.fy) * k.t;
@@ -1727,7 +1738,7 @@
 
   // Test hooks
   SD.Game = {
-    state: () => ({ level: G.level, wave: G.wave, placeQ: placeQ.length, phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling, bin, drying: drying.length, mastery: G.mastery }),
+    enemies: () => raiders, state: () => ({ level: G.level, wave: G.wave, placeQ: placeQ.length, phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling, bin, drying: drying.length, mastery: G.mastery }),
     tools: () => TOOLS, snap, applySnap, startHost, startGuest, remoteIn, guestResult, myLook, myBoosts, boostOf: i => BOOSTS.filter(id => pHas(players[i], id)), coop: () => ({ remote: !!remote, guest: !!guest, phase, busy: hostBusy }),
     stopHost: () => { remote = null; },
     endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y, i) => { const p = players[i || 0]; p.x = x; p.y = y; }, players: () => players,
