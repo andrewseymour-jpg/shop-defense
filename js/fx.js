@@ -49,7 +49,7 @@
     ctx.globalAlpha = 1;
   }
   // A burst of confetti from several points along the top of the screen
-  function confetti(n) { for (let i = 0; i < 5; i++) emit("confetti", 120 + i * 180, 120 + (i % 2) * 40, Math.round((n || 60) / 5)); }
+  function confetti(n) { const c = SD.cam || { x: 0, y: 0 }; for (let i = 0; i < 5; i++) emit("confetti", c.x + 120 + i * 180, c.y + 120 + (i % 2) * 40, Math.round((n || 60) / 5)); }
   function addShake(n) { shake = Math.min(12, shake + n); }
   function offset() { return shake ? [(Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake] : [0, 0]; }
 

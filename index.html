@@ -60,7 +60,8 @@ button.big:focus-visible{outline:3px solid #f2c46b}
 .stars span{display:inline-block}.stars .off{color:#d8c7a6}.stars .pop{transform:scale(0);animation:pop .45s cubic-bezier(.3,1.8,.5,1) forwards}
 @keyframes pop{to{transform:scale(1)}}
 button.alt{background:#3c8dd6;box-shadow:0 4px 0 #245a8f}
-#shopTwo,#shopClass,#shopBook{font-size:17px;padding:8px 12px}
+#shopTwo,#shopClass,#shopBook,#shopFull{font-size:17px;padding:8px 12px}
+#ovMenu{z-index:4}.menuList{display:flex;flex-direction:column;gap:10px;margin:12px auto 4px;width:330px}.menuList button{display:flex;justify-content:space-between;align-items:center;font-size:20px;padding:9px 18px}.menuList small{font:800 13px Nunito,sans-serif;opacity:.8}
 #ovBook{z-index:5}.tabs{display:flex;gap:8px;margin:10px 0}.tabs button{font:inherit;font-weight:800;border:3px solid #e2c48e;background:#fff;border-radius:10px;padding:6px 14px;cursor:pointer;color:#3b2a1e}.tabs button.on{border-color:#d9483b;background:#ffe9d6}
 .bookGrid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 .entry{width:150px;background:#fff;border:3px solid #e2c48e;border-radius:12px;padding:8px;text-align:center}.entry canvas{width:64px;height:64px}.entry b{display:block;font-size:15px}.entry small{display:block;font-size:12px;color:#7a5a3a;line-height:1.25}
@@ -88,22 +89,24 @@ button.alt{background:#3c8dd6;box-shadow:0 4px 0 #245a8f}
   <div class="ov" id="ovShop"><div class="panel" style="text-align:center;width:860px" id="shopBody"></div></div>
   <div class="ov" id="ovClass"><div class="panel" style="width:640px;text-align:center" id="classBody"></div></div>
   <div class="ov" id="ovCoop"><div class="panel" style="text-align:center;min-width:380px"><h2 id="coopText">Waiting...</h2><button class="big" id="coopLeave">Leave</button></div></div>
+  <div class="ov" id="ovMenu"><div class="panel" style="text-align:center;min-width:400px" id="menuBody"></div></div>
   <div id="coopBanner"></div>
   <canvas id="toastCv" width="960" height="540" style="position:absolute;inset:0;pointer-events:none;z-index:10"></canvas>
 </div></div>
 <script src="js/config.js?v=3"></script>
-<script src="js/iso.js?v=4"></script>
-<script src="js/art.js?v=7"></script>
-<script src="js/art-siege.js?v=1"></script>
-<script src="js/fx.js?v=2"></script>
+<script src="js/iso.js?v=5"></script>
+<script src="js/art.js?v=8"></script>
+<script src="js/art-siege.js?v=3"></script>
+<script src="js/fx.js?v=3"></script>
+<script src="js/scene.js?v=2"></script>
 <script src="js/closeup.js?v=3"></script>
-<script src="js/board.js?v=4"></script>
-<script src="js/siege.js?v=1"></script>
+<script src="js/board.js?v=5"></script>
+<script src="js/siege.js?v=3"></script>
 <script src="js/hook.js?v=2"></script>
 <script src="js/book.js?v=1"></script>
 <script src="js/net.js?v=4"></script>
 <script src="js/coop.js?v=2"></script>
-<script src="js/ui.js?v=9"></script>
-<script src="js/game.js?v=9"></script>
+<script src="js/ui.js?v=10"></script>
+<script src="js/game.js?v=10"></script>
 </body>
 </html>

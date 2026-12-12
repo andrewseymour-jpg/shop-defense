@@ -141,9 +141,10 @@
     }
     function render() {
       const next = G.level, wc = SD.Siege.waveCfg(G.level, G.wave);
-      const list = SD.UPGRADES.filter(u => u.round <= next);
+      // in stock from its level, once its station is in the shop
+      const list = SD.UPGRADES.filter(u => u.round <= next && (!SD.stockOk || SD.stockOk(u)));
       const lv = G.level <= 5 ? "Level " + G.level + ": " + wc.scen.name + ", wave " + G.wave : "Endless: " + wc.scen.name + ", wave " + G.wave;
-      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><div style="text-align:left"><h2>Tool store</h2><div class="dim">${SD.Net.session() ? "<b>" + esc(SD.Net.session().name) + "</b>, " + esc(SD.Net.session().className) + ". " : ""}Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div></div><div class="row" style="margin:0;gap:8px"><button class="big alt" id="shopTwo" title="Two players on one keyboard">${G.two ? "2 players" : "1 player"}</button><button class="big alt" id="shopClass">Class</button><button class="big alt" id="shopBook">Book</button><button class="big" id="shopGo">Start</button></div></div>`;
+      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><div style="text-align:left"><h2>Tool store</h2><div class="dim">${SD.Net.session() ? "<b>" + esc(SD.Net.session().name) + "</b>, " + esc(SD.Net.session().className) + ". " : ""}Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div></div><div class="row" style="margin:0;gap:8px"><button class="big alt" id="shopTwo" title="Two players on one keyboard">${G.two ? "2 players" : "1 player"}</button><button class="big alt" id="shopClass">Class</button><button class="big alt" id="shopBook">Book</button><button class="big alt" id="shopFull" title="Full screen (F)">Full screen</button><button class="big" id="shopGo">Start</button></div></div>`;
       const dd = SD.Hook.daily();
       if (G.two) body.insertAdjacentHTML("beforeend", `<div class="twoKeys"><span><b class="p1">P1</b> WASD to move, E to use</span><span><b class="p2">P2</b> arrows to move, / to use</span><span>Share the coins. More wood, more raiders.</span></div>`);
       if (dd) body.insertAdjacentHTML("beforeend", `<div class="daily ${G.daily.done ? "done" : ""}"><b>Daily challenge</b> ${dd.text}: ${G.daily.done ? "done!" : Math.min(G.daily.n, dd.n) + " / " + dd.n + " (+" + SD.Hook.DAILY_COINS + " coins)"}${G.days.run > 1 ? '<span class="run">Day ' + G.days.run + " in a row</span>" : ""}</div>`);
@@ -170,8 +171,8 @@
         b.onclick = () => wear(l); cards.appendChild(b);
       });
       body.appendChild(cards);
-      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopTwo").onclick = two; $("shopClass").onclick = klass;
-      setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } if (e.key === "2") { two(); return true; } if (e.key.toLowerCase() === "c") { klass(); return true; } return false; });
+      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopFull").onclick = SD.UI.fullscreen; $("shopTwo").onclick = two; $("shopClass").onclick = klass;
+      setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } if (e.key === "2") { two(); return true; } if (e.key.toLowerCase() === "c") { klass(); return true; } if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return true; } return false; });
     }
     function two() { G.two = !G.two; SD.FX.S.pick(); SD.save && SD.save(); const top = body.scrollTop; render(); body.scrollTop = top; }
     function klass() { SD.UI.classPanel(G, () => { const top = body.scrollTop; render(); body.scrollTop = top; }); }
@@ -260,7 +261,53 @@
     render(); show("ovClass", true);
     setKeys(e => { if (e.key === "Escape") { close(); return true; } return e.target && e.target.tagName === "INPUT" ? false : true; });
   }
-  function closeAll() { ["ovShop", "ovSum", "ovClass", "ovBook"].forEach(id => show(id, false)); setKeys(null); }
+  // ---------- Full screen ----------
+  function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function fullscreen() {
+    const d = document, el = d.documentElement;
+    try {
+      if (isFull()) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+      else { const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.catch) r.catch(() => { }); }
+    } catch (e) { }
+  }
 
-  SD.UI = { fastener, summary, shop, onKey, busy: () => !!keyHandler, setKeys, getKeys: () => keyHandler, upgPic, spritePic, classPanel, closeAll };
+  // ---------- Menu (Esc or the Menu button): pauses the game, unless you play online ----------
+  // o: { online, onClose, guide() , toggleGuide() }
+  function menu(o) {
+    const body = $("menuBody"), prev = keyHandler;
+    function close() { show("ovMenu", false); setKeys(prev); o.onClose && o.onClose(); }
+    function render() {
+      const snd = SD.FX.isMuted() ? "off" : "on";
+      body.innerHTML = `<h2>${o.online ? "Menu" : "Paused"}</h2>
+        ${o.online ? '<div class="dim" style="margin-top:-4px">Playing online: the game keeps going.</div>' : ""}
+        <div class="menuList">
+          <button class="big" id="mGo">Back to the game <small>Esc</small></button>
+          <button class="big alt" id="mFull">${isFull() ? "Leave full screen" : "Full screen"} <small>F</small></button>
+          <button class="big alt" id="mSnd">Sound: ${snd} <small>M</small></button>
+          <button class="big alt" id="mArrow">Helper arrow: ${o.guide() ? "on" : "off"} <small>H</small></button>
+          <button class="big alt" id="mBook">Shop book <small>B</small></button>
+        </div>
+        <div class="note">${o.keys}</div>`;
+      $("mGo").onclick = close;
+      $("mFull").onclick = () => { fullscreen(); setTimeout(render, 300); };
+      $("mSnd").onclick = () => { SD.FX.toggleMute(); render(); };
+      $("mArrow").onclick = () => { o.toggleGuide(); render(); };
+      $("mBook").onclick = () => SD.Book.open(SD.G, () => { setKeys(handler); render(); });
+      setTimeout(() => $("mGo") && $("mGo").focus(), 30);
+    }
+    function handler(e) {
+      const k = e.key.toLowerCase();
+      if (k === "escape" || k === "p") { close(); return true; }
+      if (k === "f") { $("mFull").click(); return true; }
+      if (k === "m") { $("mSnd").click(); return true; }
+      if (k === "h") { $("mArrow").click(); return true; }
+      if (k === "b") { $("mBook").click(); return true; }
+      return false;
+    }
+    render(); show("ovMenu", true); setKeys(handler);
+  }
+
+  function closeAll() { ["ovShop", "ovSum", "ovClass", "ovBook", "ovMenu"].forEach(id => show(id, false)); setKeys(null); }
+
+  SD.UI = { menu, fullscreen, isFull, fastener, summary, shop, onKey, busy: () => !!keyHandler, setKeys, getKeys: () => keyHandler, upgPic, spritePic, classPanel, closeAll };
 })();

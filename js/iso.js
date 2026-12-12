@@ -27,12 +27,26 @@ window.SD = window.SD || {};
     opt = opt || {};
     const t = [P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)];
     const b = [P(x + w, y, z), P(x + w, y + d, z), P(x, y + d, z)];
-    poly(c, [t[3], t[2], b[1], b[2]], opt.left || shade(col, -0.12));
-    poly(c, [t[1], t[2], b[1], b[0]], opt.right || shade(col, -0.3));
-    poly(c, t, opt.top || shade(col, 0.08));
+    const hex = col[0] === "#";
+    // side faces: lit from the top left, a little darker toward the floor (drawn once into sprites, so free per frame)
+    const face = (pts, base) => {
+      if (!hex || h < 7 || base[0] !== "#") return base;
+      const top = Math.min(pts[0][1], pts[1][1]), bot = Math.max(pts[2][1], pts[3][1]);
+      const g = c.createLinearGradient(0, top, 0, bot); g.addColorStop(0, shade(base, 0.07)); g.addColorStop(1, shade(base, -0.12)); return g;
+    };
+    const L = opt.left || shade(col, -0.1), R = opt.right || shade(col, -0.3), T = opt.top || shade(col, 0.1);
+    poly(c, [t[3], t[2], b[1], b[2]], face([t[3], t[2], b[1], b[2]], L));
+    poly(c, [t[1], t[2], b[1], b[0]], face([t[1], t[2], b[1], b[0]], R));
+    poly(c, t, T);
     if (opt.edge === false) return;
     const lw = opt.lw || 2.4;
-    c.strokeStyle = OL; c.lineJoin = "round"; c.lineCap = "round";
+    c.lineJoin = "round"; c.lineCap = "round";
+    // a light rim along the front edges of the top, the cartoon "shine"
+    if (hex && T[0] === "#" && w + d > 0.3) {
+      c.strokeStyle = shade(T, 0.45); c.lineWidth = Math.max(1, lw * 0.55);
+      c.beginPath(); c.moveTo(t[3][0] + 1.5, t[3][1] + 0.5); c.lineTo(t[2][0], t[2][1] - 1.5); c.lineTo(t[1][0] - 1.5, t[1][1] + 0.5); c.stroke();
+    }
+    c.strokeStyle = OL;
     if (h > 2) { c.lineWidth = lw * 0.5; c.beginPath(); c.moveTo(t[3][0], t[3][1]); c.lineTo(t[2][0], t[2][1]); c.lineTo(t[1][0], t[1][1]); c.moveTo(t[2][0], t[2][1]); c.lineTo(b[1][0], b[1][1]); c.stroke(); }
     c.lineWidth = lw; c.beginPath(); c.moveTo(t[0][0], t[0][1]);
     for (const q of [t[1], b[0], b[1], b[2], t[3]]) c.lineTo(q[0], q[1]);

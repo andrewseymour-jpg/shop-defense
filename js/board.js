@@ -2,6 +2,7 @@
 (function () {
   const I = SD.Iso;
   let nextId = 1;
+  const stepOn = s => !SD.OPEN || SD.OPEN.includes(s);
 
   // Wood: time = how slow to work, hp = how tough as a defense, hard = splits with nails
   const SPECIES = {
@@ -22,7 +23,8 @@
     has(s) { return this.steps.includes(s); }
     get flat() { return this.has("J"); }
     get hard() { return SPECIES[this.species].hard; }
-    needed() { return this.wide ? ["J", "P", "R", "L", "C"] : ["J", "P", "L", "C"]; }
+    // the steps this board needs; early waves teach only some of them (SD.OPEN, set each wave)
+    needed() { return (this.wide ? ["J", "P", "R", "L", "C"] : ["J", "P", "L", "C"]).filter(stepOn); }
     progress() { const n = this.needed(); return n.filter(s => this.has(s)).length / n.length; }
     color() {
       const S = SPECIES[this.species];
@@ -35,18 +37,21 @@
       const f = [], st = this.steps, at = s => st.indexOf(s);
       const add = (k, p) => f.push({ k, p });
       const J = at("J"), P = at("P"), R = at("R"), C = at("C"), L = at("L");
-      if (this.shape) {
+      const onJ = stepOn("J"), onP = stepOn("P"), onR = stepOn("R"), onL = stepOn("L");
+      if (!onJ) { /* jointer not open yet: shape faults don't count */ }
+      else if (this.shape) {
         if (J < 0) add(P >= 0 ? "planerCopy" : this.shape, SHAPES[this.shape].p);
         else if (P >= 0 && P < J) add("planerCopy", 10);
       } else if (J < 0) add("wavy", 12);
-      if (P < 0) add("rough", 20);
-      if (this.wide && R < 0) add("wide", 15);
-      if (R >= 0 && (J < 0 || R < J)) add("wavy", 10);
+      if (onP && P < 0) add("rough", 20);
+      if (onR && this.wide && R < 0) add("wide", 15);
+      if (onJ && R >= 0 && (J < 0 || R < J)) add("wavy", 10);
       if (C < 0) add("offlength", 15);
       else {
-        const sq = Math.max(J, P, this.wide ? R : -1);
-        if (C < sq || J < 0 || P < 0) add("cutEarly", 10);
-        if (L < 0 || L > C) add("offlength", 10);
+        const sq = Math.max(onJ ? J : -1, onP ? P : -1, onR && this.wide ? R : -1);
+        if (C < sq || (onJ && J < 0) || (onP && P < 0)) add("cutEarly", 10);
+        if (!onL) { /* no layout table yet: cut by eye */ }
+        else if (L < 0 || L > C) add("offlength", 10);
         else if (this.markErr === 2) add("offlength", 12);
         else if (this.markErr === 1) add("", 4);
       }
@@ -94,36 +99,36 @@
   // Tool store. sec = shelf, round = in stock from, need = buy this first,
   // skill = do the step yourself this many times first (automation).
   const UPGRADES = [
-    { id: "j6", sec: "Milling", name: "6 in. jointer", tag: "speed", price: 30, round: 1, note: "Flattens by itself." },
-    { id: "bplaner", sec: "Milling", name: "Benchtop planer", tag: "speed", price: 35, round: 1, note: "Planes by itself." },
-    { id: "helical", sec: "Milling", name: "Helical head", tag: "quality", price: 60, round: 2, need: "bplaner", note: "No tearout in hard wood." },
-    { id: "j8", sec: "Milling", name: "8 in. jointer", tag: "speed", price: 55, round: 3, need: "j6", note: "Even faster." },
-    { id: "fplaner", sec: "Milling", name: "Floor planer", tag: "speed", price: 70, round: 3, need: "bplaner", note: "Fastest planing." },
-    { id: "circ", sec: "Saws", name: "Circular saw and guide", tag: "speed", price: 30, round: 1, note: "Rips and cuts faster. You hold it." },
-    { id: "mitre", sec: "Saws", name: "Mitre saw", tag: "speed", price: 40, round: 2, note: "Cuts by itself. Square." },
-    { id: "tablesaw", sec: "Saws", name: "Table saw", tag: "speed", price: 50, round: 2, note: "Fast ripping. Use a push stick." },
-    { id: "backsaw", sec: "Saws", name: "Back saw and mitre box", tag: "speed", price: 15, round: 1, note: "Faster, square hand cuts." },
-    { id: "jigsaw", sec: "Saws", name: "Jig saw", tag: "speed", price: 30, round: 2, note: "Cuts curves fast. You hold it." },
-    { id: "scroll", sec: "Saws", name: "Scroll saw", tag: "speed", price: 35, round: 2, note: "Curves. Runs by itself." },
-    { id: "bandsaw", sec: "Saws", name: "Band saw", tag: "speed", price: 60, round: 3, note: "Fastest curves." },
-    { id: "riving", sec: "Saws", name: "Riving knife and guard", tag: "safety", price: 20, round: 2, need: "tablesaw", note: "Less kickback." },
+    { id: "j6", sec: "Milling", st: "jointer", name: "6 in. jointer", tag: "speed", price: 30, round: 1, note: "Flattens by itself." },
+    { id: "bplaner", sec: "Milling", st: "planer", name: "Benchtop planer", tag: "speed", price: 35, round: 1, note: "Planes by itself." },
+    { id: "helical", sec: "Milling", st: "planer", name: "Helical head", tag: "quality", price: 60, round: 2, need: "bplaner", note: "No tearout in hard wood." },
+    { id: "j8", sec: "Milling", st: "jointer", name: "8 in. jointer", tag: "speed", price: 55, round: 3, need: "j6", note: "Even faster." },
+    { id: "fplaner", sec: "Milling", st: "planer", name: "Floor planer", tag: "speed", price: 70, round: 3, need: "bplaner", note: "Fastest planing." },
+    { id: "circ", sec: "Saws", st: "cross", name: "Circular saw and guide", tag: "speed", price: 30, round: 1, note: "Rips and cuts faster. You hold it." },
+    { id: "mitre", sec: "Saws", st: "cross", name: "Mitre saw", tag: "speed", price: 40, round: 2, note: "Cuts by itself. Square." },
+    { id: "tablesaw", sec: "Saws", st: "rip", name: "Table saw", tag: "speed", price: 50, round: 2, note: "Fast ripping. Use a push stick." },
+    { id: "backsaw", sec: "Saws", st: "cross", name: "Back saw and mitre box", tag: "speed", price: 15, round: 1, note: "Faster, square hand cuts." },
+    { id: "jigsaw", sec: "Saws", st: "curve", name: "Jig saw", tag: "speed", price: 30, round: 2, note: "Cuts curves fast. You hold it." },
+    { id: "scroll", sec: "Saws", st: "curve", name: "Scroll saw", tag: "speed", price: 35, round: 2, note: "Curves. Runs by itself." },
+    { id: "bandsaw", sec: "Saws", st: "curve", name: "Band saw", tag: "speed", price: 60, round: 3, note: "Fastest curves." },
+    { id: "riving", sec: "Saws", st: "rip", name: "Riving knife and guard", tag: "safety", price: 20, round: 2, need: "tablesaw", note: "Less kickback." },
     { id: "drill", sec: "Assembly", name: "Cordless drill", tag: "speed", price: 30, round: 1, note: "Screws go in fast. Pilot holes." },
-    { id: "press", sec: "Drill and route", name: "Drill press", tag: "speed", price: 45, round: 3, note: "Straight holes. Runs by itself." },
-    { id: "router", sec: "Drill and route", name: "Router", tag: "speed", price: 40, round: 3, note: "Routs fast. You hold it." },
-    { id: "rtable", sec: "Drill and route", name: "Router table", tag: "speed", price: 50, round: 4, need: "router", note: "Routs by itself." },
+    { id: "press", sec: "Drill and route", st: "drill", name: "Drill press", tag: "speed", price: 45, round: 3, note: "Straight holes. Runs by itself." },
+    { id: "router", sec: "Drill and route", st: "router", name: "Router", tag: "speed", price: 40, round: 3, note: "Routs fast. You hold it." },
+    { id: "rtable", sec: "Drill and route", st: "router", name: "Router table", tag: "speed", price: 50, round: 4, need: "router", note: "Routs by itself." },
     { id: "clamps", sec: "Assembly", name: "Clamps and glue", tag: "quality", price: 25, round: 2, note: "Glue makes joints stronger." },
     { id: "deck", sec: "Assembly", name: "Box of deck screws", tag: "quality", price: 15, round: 3, note: "3 in. coated screws." },
     { id: "brad", sec: "Assembly", name: "Brad nailer", tag: "speed", price: 50, round: 3, note: "Very fast. Best with glue." },
-    { id: "vac", sec: "Dust", name: "Shop vac", tag: "dust", price: 25, round: 1, note: "Fast clean up. Hooks to the circular saw." },
-    { id: "dc", sec: "Dust", name: "Dust collector", tag: "dust", price: 50, round: 2, note: "Pipes to the jointer and planer." },
-    { id: "cyclone", sec: "Dust", name: "Cyclone collector", tag: "dust", price: 80, round: 4, need: "dc", note: "All machines. Big bin." },
-    { id: "meter", sec: "Wood", name: "Moisture meter", tag: "quality", price: 25, round: 2, note: "Shows wet boards." },
-    { id: "dry", sec: "Wood", name: "Drying rack", tag: "quality", price: 30, round: 2, note: "Wet boards dry on stickers." },
-    { id: "cart", sec: "Wood", name: "Lumber cart", tag: "waste", price: 40, round: 3, note: "Two more boards each round." },
-    { id: "stop", sec: "Automation", name: "Stop block", tag: "auto", price: 20, round: 2, need: "mitre", skill: ["L", 3, "Mark 3 boards on the line"], note: "Mitre saw cuts to length. No marking." },
-    { id: "infeed", sec: "Automation", name: "Planer infeed table", tag: "auto", price: 40, round: 3, need: "bplaner", skill: ["P", 6, "Plane 6 boards"], note: "Line up 3 more boards." },
-    { id: "feeder", sec: "Automation", name: "Power feeder", tag: "auto", price: 60, round: 4, need: "tablesaw", skill: ["R", 4, "Rip 4 boards"], note: "Table saw runs by itself." },
-    { id: "cnc", sec: "Automation", name: "CNC router", tag: "auto", price: 120, round: 4, need: "rtable", skill: ["M", 5, "Rout 5 boards"], note: "Curves, holes and routing in one pass." },
+    { id: "vac", sec: "Dust", st: "dust", name: "Shop vac", tag: "dust", price: 25, round: 1, note: "Fast clean up. Hooks to the circular saw." },
+    { id: "dc", sec: "Dust", st: "dust", name: "Dust collector", tag: "dust", price: 50, round: 2, note: "Pipes to the jointer and planer." },
+    { id: "cyclone", sec: "Dust", st: "dust", name: "Cyclone collector", tag: "dust", price: 80, round: 4, need: "dc", note: "All machines. Big bin." },
+    { id: "meter", sec: "Wood", st: "layout", name: "Moisture meter", tag: "quality", price: 25, round: 2, note: "Shows wet boards." },
+    { id: "dry", sec: "Wood", st: "layout", name: "Drying rack", tag: "quality", price: 30, round: 2, note: "Wet boards dry on stickers." },
+    { id: "cart", sec: "Wood", st: "rack", name: "Lumber cart", tag: "waste", price: 40, round: 3, note: "Two more boards each round." },
+    { id: "stop", sec: "Automation", st: "layout", name: "Stop block", tag: "auto", price: 20, round: 2, need: "mitre", skill: ["L", 3, "Mark 3 boards on the line"], note: "Mitre saw cuts to length. No marking." },
+    { id: "infeed", sec: "Automation", st: "planer", name: "Planer infeed table", tag: "auto", price: 40, round: 3, need: "bplaner", skill: ["P", 6, "Plane 6 boards"], note: "Line up 3 more boards." },
+    { id: "feeder", sec: "Automation", st: "rip", name: "Power feeder", tag: "auto", price: 60, round: 4, need: "tablesaw", skill: ["R", 4, "Rip 4 boards"], note: "Table saw runs by itself." },
+    { id: "cnc", sec: "Automation", st: "router", name: "CNC router", tag: "auto", price: 120, round: 4, need: "rtable", skill: ["M", 5, "Rout 5 boards"], note: "Curves, holes and routing in one pass." },
     { id: "jig", sec: "Automation", name: "Assembly jig", tag: "auto", price: 45, round: 4, skill: ["A", 4, "Build 4 defenses"], note: "Assembly runs by itself." }
   ];
   const SECTIONS = ["Milling", "Saws", "Drill and route", "Assembly", "Dust", "Wood", "Automation"];
@@ -138,7 +143,7 @@
       big: r >= 4 ? 0.25 + Math.min(0.25, (r - 5) * 0.03) : 0,
       wood: r === 1 ? { pine: 1 } : r === 2 ? { pine: 0.5, cedar: 0.2, oak: 0.3 } : { pine: 0.35, cedar: 0.2, oak: 0.25, maple: 0.2 },
       shapes: r === 1 ? { cup: 0.4 } : r === 2 ? { cup: 0.3, bow: 0.15 } : { cup: 0.25, bow: 0.15, twist: 0.1 },
-      wet: r >= 2 ? 0.2 : 0, knot: 0.25, check: r >= 2 ? 0.15 : 0, wide: 0.3,
+      wet: r >= 2 ? 0.2 : 0, knot: 0.25, check: r >= 2 ? 0.15 : 0, wide: r >= 2 ? 0.3 : 0,
       news: ["Build a plank wall", "New: posts, oak, cedar, wet wood", "New: catapults and maple", "New: big raiders", "Full siege"][R - 1] || "Endless siege"
     };
   }
@@ -150,7 +155,7 @@
   function randomBoard(cfg) {
     const rnd = p => Math.random() < p;
     const knot = rnd(cfg.knot);
-    return new Board({ species: pick(cfg.wood) || "pine", shape: pick(cfg.shapes), knot, knotEnd: knot && rnd(0.5), check: rnd(cfg.check), wet: rnd(cfg.wet), wide: rnd(cfg.wide) });
+    return new Board({ species: pick(cfg.wood) || "pine", shape: pick(cfg.shapes), knot, knotEnd: knot && rnd(cfg.knotEnd == null ? 0.5 : cfg.knotEnd), check: rnd(cfg.check), wet: rnd(cfg.wet), wide: rnd(cfg.wide) });
   }
 
   // Words for failure close-ups

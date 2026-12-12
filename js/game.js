@@ -5,23 +5,27 @@
   const W = 960, H = 540;
 
   // ---------- Layout ----------
-  // Stations, with aisles at least 1 tile wide so you don't brush the wrong one
+  // The shop floor runs from x = X0 to 10 and y = 0 to 10 (the fort wall is at x = 10).
+  // Aisles about 2 tiles wide, so touching a station to use it never catches the wrong one.
+  // stage: the stage (SD.Siege.stageOf) it opens at, so the first waves have only a few tools.
+  const X0 = -5;
   const ST = {
-    rack: { x: 0, y: 1, w: 1, d: 3, top: 0, label: "Lumber" },
-    scrap: { x: 0, y: 5, w: 1, d: 1, top: 30, label: "Scrap" },
-    safety: { x: 0, y: 6.6, w: 1, d: 1, top: 50, label: "Safety gear" },
-    dry: { x: 0, y: 8.3, w: 1, d: 1.4, top: 56, label: "Drying rack", own: "dry" },
-    jointer: { x: 2, y: 0, w: 2, d: 1, top: 40, code: "J" },
-    planer: { x: 5, y: 0, w: 2, d: 1, top: 40, code: "P" },
-    dust: { x: 8.4, y: 0, w: 1, d: 1, top: 40, label: "Dust" },
-    router: { x: 8.4, y: 2.2, w: 1.2, d: 1, top: 34, code: "M", from: 3 },
-    rip: { x: 2.4, y: 3, w: 2, d: 2, top: 36, code: "R" },
-    layout: { x: 5.6, y: 3, w: 2, d: 1, top: 36, code: "L", label: "Layout" },
-    drill: { x: 8.6, y: 4.6, w: 1, d: 1.2, top: 34, code: "D", from: 3 },
-    cross: { x: 5.6, y: 5.6, w: 2, d: 1, top: 36, code: "C" },
-    curve: { x: 2.4, y: 6.6, w: 2, d: 1.2, top: 34, code: "S", from: 2 },
-    assembly: { x: 5.4, y: 8, w: 2, d: 2, top: 32, label: "Assembly" }
+    rack: { x: -5, y: 1, w: 1, d: 3, top: 0, label: "Lumber" },
+    scrap: { x: -5, y: 5.2, w: 1, d: 1, top: 30, label: "Scrap" },
+    safety: { x: -5, y: 7, w: 1, d: 1, top: 50, label: "Safety gear", gear: true },
+    dry: { x: -5, y: 8.4, w: 1, d: 1.4, top: 56, label: "Drying rack", own: "dry" },
+    jointer: { x: -2.5, y: 0, w: 2, d: 1, top: 40, code: "J", stage: 3 },
+    planer: { x: 1, y: 0, w: 2, d: 1, top: 40, code: "P", stage: 3 },
+    dust: { x: 4.5, y: 0, w: 1, d: 1, top: 40, label: "Dust", stage: 3 },
+    router: { x: 7.6, y: 0, w: 1.2, d: 1, top: 34, code: "M", stage: 7 },
+    rip: { x: -2, y: 3.5, w: 2, d: 2, top: 36, code: "R", stage: 4 },
+    layout: { x: 1.5, y: 3.5, w: 2, d: 1, top: 36, code: "L", label: "Layout", stage: 2 },
+    drill: { x: 5.5, y: 3.5, w: 1, d: 1.2, top: 34, code: "D", stage: 7 },
+    cross: { x: 1.5, y: 6.2, w: 2, d: 1, top: 36, code: "C" },
+    curve: { x: -2, y: 7.4, w: 2, d: 1.2, top: 34, code: "S", stage: 5 },
+    assembly: { x: 5.5, y: 7, w: 2, d: 2, top: 32, label: "Assembly" }
   };
+  const STEP_ST = { J: "jointer", P: "planer", R: "rip", L: "layout" };
   const PROC = ["jointer", "planer", "rip", "layout", "cross", "curve", "drill", "router"];
   const PARTS = ["S", "D", "M"];
   const GAP_ORDER = [2, 0, 4, 1, 3];
@@ -116,7 +120,17 @@
     return null;
   }
   const GEAR_WORD = { glasses: "Glasses!", muffs: "Ear muffs!", stick: "Push stick!" };
-  function owned(k) { return (!ST[k].own || G.has(ST[k].own)) && (!ST[k].from || G.level >= ST[k].from); }
+  const stage = () => SG.stageOf(G.level, G.wave);
+  function owned(k) {
+    const s = ST[k];
+    if (s.own && !G.has(s.own)) return false;
+    // safety gear shows up with the first power tool (or at level 2)
+    if (s.gear) return stage() >= 4 || G.has("drill") || G.has("brad") || PROC.some(p => p !== "layout" && open(p) && tool(p).kind !== "hand");
+    return open(k);
+  }
+  const open = k => !ST[k].stage || stage() >= ST[k].stage;
+  // steps boards need right now (cut is always on)
+  const openSteps = () => ["J", "P", "R", "L"].filter(c => open(STEP_ST[c])).concat("C");
   function handsFull() { return !!(player.carry || player.tool); }
   // Dust: where each machine's dust goes
   function collected(k) {
@@ -129,7 +143,7 @@
   const binSize = () => G.has("cyclone") ? 24 : 10;
 
   // Players: one, or two on one keyboard (G.two). `player` points at the one acting right now.
-  const START = [[1.8, 2.6], [1.8, 5.7]];
+  const START = [[-3, 2.5], [-3, 5.6]];
   function makePlayer(i) { return { i, x: START[i][0], y: START[i][1], carry: null, tool: null, face: 1, walk: 0, gear: {}, moving: false, push: { k: null, t: 0 } }; }
   const twoOn = () => G.two || !!remote || !!guest;
   function setPlayers() {
@@ -152,9 +166,11 @@
     players = [makePlayer(0)]; player = players[0];
     slots = freshSlots(); cats = []; yard = []; lumber = []; pile = []; drying = []; decoys = [];
   }
+  // the store stocks a tool once its station is in the shop (for the wave about to start)
+  SD.stockOk = u => !u.st || !ST[u.st] || open(u.st);
   const levelName = () => G.level <= 5 ? "Level " + G.level : "Endless";
   const waveName = () => G.level <= 5 ? "Wave " + G.wave + " of " + SG.WAVES_PER_LEVEL : "Wave " + G.wave;
-  const recipeOpen = id => SD.RECIPES[id].round <= G.level;
+  const recipeOpen = id => SD.RECIPES[id].round <= G.level && Object.keys(SD.RECIPES[id].parts || {}).every(c => owned(CODE_ST[c]));
 
   // Two players: more lumber and more raiders
   function twoCfg(c) {
@@ -176,40 +192,46 @@
     snapshot = JSON.stringify({ slots, cats: cats.map(c => ({ ...c })), yard, decoys });
     if (!SD.RECIPES[recipe] || !recipeOpen(recipe)) recipe = "wall";
     bg = null;
-    banner = { text: G.level <= 5 ? levelName() + ": " + cfg.scen.name : "Endless: " + cfg.scen.name, sub: waveName() + ". " + cfg.scen.note, t: 0 };
+    SD.OPEN = openSteps();
+    // stations that open this wave get named in the banner
+    const fresh = Object.keys(ST).filter(k => ST[k].stage === stage() && owned(k)).map(k => ST[k].label || tool(k).name);
+    const sub = fresh.length ? "New: " + fresh.join(", ") : waveName() + ". " + cfg.scen.note;
+    banner = { text: G.level <= 5 ? levelName() + ": " + cfg.scen.name : "Endless: " + cfg.scen.name, sub, t: 0, long: fresh.length > 0 };
   }
 
   // ---------- Background (drawn once per round) ----------
+  // The world is bigger than the screen: the camera shows the whole shop while you build, the fort in a raid.
+  const BGX = 280, BGY = 140;
   function makeBg() {
-    const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
-    const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#9fd8ff"); sky.addColorStop(1, "#dff3ff");
-    g.fillStyle = sky; g.fillRect(0, 0, W, H);
-    g.fillStyle = "#7fd060"; g.beginPath(); g.moveTo(0, 330); g.lineTo(560, 330); g.lineTo(960, 250); g.lineTo(960, 540); g.lineTo(0, 540); g.fill();
-    g.fillStyle = "#79cc58"; g.beginPath(); g.moveTo(480, 230); g.quadraticCurveTo(700, 120, 960, 180); g.lineTo(960, 540); g.lineTo(480, 540); g.fill();
-    g.fillStyle = "#6cc04d"; g.beginPath(); g.moveTo(600, 300); g.quadraticCurveTo(820, 200, 960, 260); g.lineTo(960, 540); g.fill();
+    const c = document.createElement("canvas"); c.width = W + BGX; c.height = H + BGY; const g = c.getContext("2d");
+    g.translate(BGX, BGY);
+    const SC = SD.Scene;
+    SC.outdoors(g, BGX, BGY, W, H);
     const P = (x, y) => I.toScreen(x, y, 0);
     const tile = (x, y, w, d, col) => I.poly(g, [P(x, y), P(x + w, y), P(x + w, y + d), P(x, y + d)], col);
-    tile(10, -1, 9, 12, "#7fd060");
-    g.fillStyle = "#6bbf4e"; for (let x = 10.4; x < 19; x += 1.1) for (let y = -0.6; y < 11; y += 1.3) { const p = P(x + (Math.round(y * 3) % 2) * 0.45, y); g.beginPath(); g.ellipse(p[0], p[1], 9, 4, 0, 0, 7); g.fill(); }
-    for (const s of slots) if (s.gap) { tile(10.3, s.i * 2 + 0.4, 8.7, 1.2, "#e8b874"); const a = P(10.3, s.i * 2 + 0.4), b = P(19, s.i * 2 + 0.4), c2 = P(19, s.i * 2 + 1.6), d = P(10.3, s.i * 2 + 1.6); g.strokeStyle = "rgba(120,70,30,.35)"; g.lineWidth = 2; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.moveTo(...d); g.lineTo(...c2); g.stroke(); }
+    // the field outside the fort, and the dirt lanes the raiders walk
+    tile(10, -1, 9, 12, "#80cf5e");
+    SC.grass(g, [P(10, -1), P(19, -1), P(19, 11), P(10, 11)], 9, 500);
+    for (const s of slots) if (s.gap) {
+      const y0 = s.i * 2 + 0.4, y1 = s.i * 2 + 1.6;
+      tile(10.3, y0 - 0.06, 8.7, 1.32, "#c99a5c"); tile(10.3, y0, 8.7, 1.2, "#e6b878");
+      const r = SC.rng(40 + s.i);
+      for (let i = 0; i < 26; i++) { const p = P(10.6 + r() * 8.2, y0 + 0.1 + r() * 1.0); g.fillStyle = r() < 0.5 ? "rgba(140,90,40,.35)" : "rgba(255,240,200,.45)"; g.beginPath(); g.ellipse(p[0], p[1], 2 + r() * 3, 1 + r() * 1.5, 0, 0, 7); g.fill(); }
+      g.strokeStyle = "rgba(150,100,50,.25)"; g.lineWidth = 2;
+      for (const yy of [y0 + 0.4, y0 + 0.8]) { g.beginPath(); g.moveTo(...P(10.4, yy)); g.lineTo(...P(19, yy)); g.stroke(); }
+    }
     SG.scenery(g, cfg.scen);
-    tile(0, 0, 10, 10, "#f0c37e");
-    g.strokeStyle = "rgba(120,70,30,.35)"; g.lineWidth = 2;
-    for (let x = 1; x < 10; x++) { const a = P(x, 0), b = P(x, 10); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
-    g.lineWidth = 1.2; for (let x = 0; x < 10; x++) for (let y = 1 + (x % 2) * 1.5; y < 10; y += 3) { const a = P(x, y), b = P(x + 1, y); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
-    // back walls with a pegboard
-    I.box(g, (x, y, z) => I.toScreen(x, y, z), 0, -0.25, 0, 10, 0.25, 74, "#9c7550");
-    I.box(g, (x, y, z) => I.toScreen(x, y, z), -0.25, -0.25, 0, 0.25, 10.25, 74, "#8a6644");
-    const pb = [I.toScreen(1.5, -0.25, 66), I.toScreen(8.5, -0.25, 66), I.toScreen(8.5, -0.25, 26), I.toScreen(1.5, -0.25, 26)];
-    I.poly(g, pb, "#c8a77a");
-    g.fillStyle = "rgba(60,40,20,.35)";
-    for (let i = 0; i < 28; i++) for (let j = 0; j < 4; j++) { const p = I.toScreen(1.7 + i * 0.25, -0.25, 30 + j * 10); g.fillRect(p[0], p[1], 2, 2); }
-    g.fillStyle = "#6b4a2f"; [[2.3, 54], [3.3, 48], [5.2, 56], [6.6, 46], [7.6, 52]].forEach(([x, z]) => { const p = I.toScreen(x, -0.25, z); g.fillRect(p[0] - 10, p[1] - 4, 20, 6); });
+    // the shop: floor on a slab, shade along the walls, soft shadows under the stations, walls with windows
+    SC.slab(g, X0);
+    SC.floor(g, X0);
+    SC.wallShade(g, X0);
+    for (const k in ST) if (owned(k)) { const s = ST[k]; SC.shadow(g, s.x, s.y, s.w, s.d, k === "rack" ? 1.3 : 1); }
+    SC.walls(g, X0);
     // dust collector pipe along the back wall, with drops to the jointer and planer
     if (G.has("dc") || G.has("cyclone")) {
-      const P3 = (x, y, z) => I.toScreen(x, y, z);
-      I.box(g, P3, 2.7, -0.2, 58, 6.1, 0.24, 12, "#aab4ba", { lw: 1.8 });
-      for (const x of [2.8, 5.8]) I.box(g, P3, x, -0.2, 40, 0.24, 0.24, 18, "#aab4ba", { lw: 1.8 });
+      const P3 = (x, y, z) => I.toScreen(x, y, z), j = ST.jointer.x + 0.3, d = ST.dust.x + 0.5;
+      I.box(g, P3, j, -0.2, 58, d - j, 0.24, 12, "#aab4ba", { lw: 1.8 });
+      for (const x of [j, ST.planer.x + 0.3]) I.box(g, P3, x, -0.2, 40, 0.24, 0.24, 18, "#aab4ba", { lw: 1.8 });
     }
     return c;
   }
@@ -230,10 +252,23 @@
     if (layoutGame && (!twoOn() || rectDist(pl.x, pl.y, ST.layout) < 1.4)) return markLayout();
     as(pl, () => { const k = nearStation(); if (k) { stations[k].cd = 0; bump(k); } });
   }
+  // Menu: pauses the game (not online, where the other player keeps going)
+  let paused = false;
+  const KEYS_HELP = () => guest || remote ? "Arrows: move. Touch a station or press Space to use it. 1-6: what to build. Enter: raid."
+    : G.two ? "P1: WASD, touch or E to use. P2: arrows, touch or / to use. 1-6: what to build. Enter: raid."
+    : "Arrows or WASD: move. Walk into a station (or press Space) to use it. 1-6: what to build. Enter: raid.";
+  function openMenu() {
+    if (SD.UI.busy()) return;
+    const online = !!(guest || remote);
+    paused = !online; keys = {}; S.tick();
+    SD.UI.menu({ online, keys: KEYS_HELP(), guide: () => G.guide, toggleGuide: () => { G.guide = !G.guide; }, onClose: () => { paused = false; last = performance.now(); } });
+  }
   addEventListener("keydown", e => {
     FX.unlock();
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
     if (SD.UI.onKey(e)) return;
+    if (e.key === "Escape" || (e.key.toLowerCase() === "p" && !G.two)) { openMenu(); return; }
+    if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return; }
     keys[e.key.toLowerCase()] = true;
     if (e.key === "/" || e.key === "'") e.preventDefault();
     const who = useKey(e);
@@ -260,14 +295,15 @@
   cv.addEventListener("pointerdown", e => {
     FX.unlock();
     const r = cv.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height;
+    if (mx > MENU_X && my < 46) { openMenu(); return; }
     if (guest) { guestClick(mx, my); return; }
     if (layoutGame) { markLayout(); return; }
     if (phase === "build" && my < 48) {
-      Object.keys(SD.RECIPES).forEach((id, i) => { const x = RX + i * 74; if (mx > x && mx < x + 70 && recipeOpen(id)) { recipe = id; S.tick(); } });
+      Object.keys(SD.RECIPES).forEach((id, i) => { const x = RX + i * RW; if (mx > x && mx < x + RW - 4 && recipeOpen(id)) { recipe = id; S.tick(); } });
     }
     if (phase === "build" && mx > 830 && my > 492) endBuild(true);
     if (phase === "place") placeClick(mx, my);
-    if (phase === "defend") { const s = laneSlots().find(s => { const p = I.toScreen(10.2, s.i * 2 + 1, 40); return Math.hypot(mx - p[0], my - p[1]) < 40; }); if (s) patch(s); }
+    if (phase === "defend") { const s = laneSlots().find(s => { const p = I.toScreen(10.2, s.i * 2 + 1, 40); return Math.hypot(mx + cam.x - p[0], my + cam.y - p[1]) < 40; }); if (s) patch(s); }
   });
 
   // ---------- Build phase ----------
@@ -303,7 +339,7 @@
     if (sx) player.face = sx > 0 ? 1 : -1;
     player.walk += dt * 14;
     const tryMove = (nx, ny) => {
-      if (nx < 0.3 || ny < 0.3 || nx > 9.4 || ny > 9.7) return null;
+      if (nx < X0 + 0.3 || ny < 0.3 || nx > 9.4 || ny > 9.7) return null;
       for (const s of obs) if (nx > s.x - r && nx < s.x + s.w + r && ny > s.y - r && ny < s.y + s.d + r) return s;
       return false;
     };
@@ -312,13 +348,15 @@
     if (hx === false) player.x += dx * sp;
     const hy = tryMove(player.x, player.y + dy * sp);
     if (hy === false) player.y += dy * sp;
-    // Walking or sliding past a station does nothing. Pushing into it until you stop uses it (or press Space).
+    // Touching a station uses it straight away (or press Space). Keep pushing to use it again.
     const stuck = Math.hypot(player.x - x0, player.y - y0) < sp * 0.3;
-    const into = hx || hy, k = stuck && into && stations[into.k] ? into.k : null;
-    if (k && k === push.k) push.t += dt; else player.push = { k, t: 0 };
-    if (k && player.push.t >= PUSH_T) { if (guest) SD.Coop.send("in", { bump: k }); else bump(k); player.push.t = -0.35; }
+    const into = hx || hy, k = into && stations[into.k] ? into.k : null;
+    const fire = () => { if (guest) SD.Coop.send("in", { bump: k }); else { stations[k].cd = 0; bump(k); } };
+    if (!k) player.push = { k: null, t: 0 };
+    else if (k !== push.k) { player.push = { k, t: 0 }; fire(); }
+    else { push.t += dt; if (stuck && push.t >= AGAIN_T) { push.t = 0; fire(); } }
   }
-  const PUSH_T = 0.2;
+  const AGAIN_T = 0.6;
   // the station within reach that Space would use
   function nearStation() {
     let best = null, bd = 0.75;
@@ -613,7 +651,7 @@
     // tray cards
     for (let i = 0; i < placeQ.length; i++) { const x = 16 + i * 66; if (mx > x && mx < x + 62 && my > 462 && my < 530) { placeSel = i; S.tick(); return; } }
     const def = placeQ[placeSel]; if (!def) return;
-    const t = targets(def).find(t => Math.hypot(mx - t.x, my - t.y) < 34);
+    const t = targets(def).find(t => Math.hypot(mx + cam.x - t.x, my + cam.y - t.y) < 34);
     if (!t) return;
     thud(placeAt(def, t)); placeQ.splice(placeSel, 1); placeSel = Math.min(placeSel, Math.max(0, placeQ.length - 1));
     if (!placeQ.length) startDefend();
@@ -628,7 +666,7 @@
     const weight = { raider: 0, ladder: 1, big: 2, ecat: 2, ram: 3, siege: 4 };
     list.sort((a, b) => weight[a] - weight[b] + (Math.random() - 0.5) * 2.5);
     spawnQ = [];
-    const span = Math.max(10, list.length * 1.4);
+    const span = Math.max(10, list.length * 1.4) / (cfg.pace || 1);
     list.forEach((type, i) => spawnQ.push({ at: 1 + (i / list.length) * span + Math.random() * 0.8, slot: gaps[Math.floor(Math.random() * gaps.length)].i, type }));
     spawnQ.sort((a, b) => a.at - b.at);
   }
@@ -666,7 +704,7 @@
       }
     }
     for (let i = raiders.length - 1; i >= 0; i--) {
-      const r = raiders[i], s = slots[r.slot], d = E[r.type], sp = d.sp * SG.slowAt(cfg.scen, r.x) * dt;
+      const r = raiders[i], s = slots[r.slot], d = E[r.type], sp = d.sp * (cfg.pace || 1) * SG.slowAt(cfg.scen, r.x) * dt;
       r.dizzy = Math.max(0, r.dizzy - dt);
       if (r.state === "walk") {
         r.walk += dt * 9;
@@ -890,6 +928,7 @@
 
   // ---------- Drawing ----------
   function drawWorld() {
+    if (phase !== "build" || cam.x > -150) SG.water(ctx, cfg.scen, clock);
     const items = [];
     for (const k in ST) {
       const s = ST[k];
@@ -980,12 +1019,13 @@
     const lk = Object.assign({}, player.look || (player.i === 1 ? P2_LOOK : { shirt: L("shirt").col, apron: L("apron").col, hat: L("hat").id, hatCol: L("hat").col }));
     const other = players[1 - player.i];
     if (player.i === 1 && other && lk.shirt === (other.look ? other.look.shirt : L("shirt").col)) lk.shirt = "#d9483b";
-    A.person(ctx, p[0], p[1], Object.assign({ walk: player.moving ? player.walk : 0, face: player.face, glasses: player.gear.glasses, muffs: player.gear.muffs }, lk));
+    A.person(ctx, p[0], p[1], Object.assign({ walk: player.moving ? player.walk : 0, face: player.face, glasses: player.gear.glasses, muffs: player.gear.muffs, carry: !!player.carry }, lk));
     if (twoOn()) { ctx.fillStyle = P_COL[player.i]; ctx.strokeStyle = I.OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], p[1] - 78, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#3b2a1e"; ctx.font = '13px "Lilita One"'; ctx.textAlign = "center"; ctx.fillText(player.i + 1, p[0], p[1] - 73); }
     if (player.tool === "broom") A.broom(ctx, p[0] + 4 * player.face, p[1], G.has("vac"));
     if (player.carry) {
-      A.boardItem(ctx, p[0], p[1] - 34, player.carry);
-      if (player.carry.ruined) { ctx.strokeStyle = "#ff6b5b"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p[0] - 10, p[1] - 40); ctx.lineTo(p[0] + 10, p[1] - 24); ctx.stroke(); }
+      const bx = p[0] + 9 * player.face, by = p[1] - 33;
+      A.boardItem(ctx, bx, by, player.carry);
+      if (player.carry.ruined) { ctx.strokeStyle = "#ff6b5b"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(bx - 10, by - 6); ctx.lineTo(bx + 10, by + 10); ctx.stroke(); }
     }
   }
 
@@ -993,8 +1033,8 @@
     const near = phase === "build" && !layoutGame ? players.map(pl => as(pl, nearStation)) : [];
     if (phase === "build") for (const k in ST) {
       if (!owned(k)) continue; const s = ST[k], p = I.toScreen(s.x + s.w, s.y + s.d, 0);
-      const pushing = players.find(pl => pl.push.k === k);
-      nameTag(ST[k].label || tool(k).name, p[0] - 4, p[1] - 4, pushing ? Math.max(0, pushing.push.t) / PUSH_T : near.includes(k) ? 0 : -1);
+      const touching = players.some(pl => pl.push.k === k);
+      nameTag(ST[k].label || tool(k).name, p[0] - 4, p[1] - 4, touching ? 1 : near.includes(k) ? 0 : -1);
     }
     for (const k of PROC) {
       const st = stations[k], s = ST[k];
@@ -1016,7 +1056,7 @@
     if (phase === "build") {
       const n = SD.RECIPES[recipe].boards, p = stPos("assembly", 64);
       label(pile.length + " / " + n, p[0] + 44, p[1] + 26, "#fff");
-      if (yard.length) { const q = I.toScreen(8.9, 9.4, 0); yard.forEach((d, i) => { ctx.fillStyle = A.SPEC[d.species]; ctx.fillRect(q[0] - 30 + i * 9, q[1] - 26 - (i % 2) * 4, 7, 24); }); label("Ready: " + yard.length, q[0], q[1] + 14, "#fff"); }
+      if (yard.length) { const q = I.toScreen(ST.assembly.x + 3.1, ST.assembly.y + 2.2, 0); yard.forEach((d, i) => { ctx.fillStyle = A.SPEC[d.species]; ctx.fillRect(q[0] - 30 + i * 9, q[1] - 26 - (i % 2) * 4, 7, 24); }); label("Ready: " + yard.length, q[0], q[1] + 14, "#fff"); }
       if (G.has("dc") || G.has("cyclone")) {
         const q = stPos("dust", 118); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(q[0] - 18, q[1], 36, 6);
         ctx.fillStyle = bin >= 1 ? "#ff6b5b" : bin > 0.7 ? "#f2b632" : "#8fd3ff"; ctx.fillRect(q[0] - 18, q[1], 36 * bin, 6);
@@ -1027,10 +1067,9 @@
     const gs = players.map(pl => as(pl, guideTarget));
     gs.forEach((g, i) => {
       if (!g) return;
-      const two = twoOn() && gs[0] === gs[1], p = stPos(g, ST[g].top + 70); p[0] += two ? (i ? 13 : -13) : 0; p[1] = Math.max(p[1], 66);
+      const two = twoOn() && gs[0] === gs[1], p = stPos(g, ST[g].top + 70); p[0] += two ? (i ? 13 : -13) : 0; p[1] = Math.max(p[1], 66 + cam.y);
       const b = Math.sin(clock * 6 + i) * 5; ctx.fillStyle = P_COL[i]; ctx.strokeStyle = "#6b4a2f"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p[0] - 12, p[1] - 14 + b); ctx.lineTo(p[0] + 12, p[1] - 14 + b); ctx.lineTo(p[0], p[1] + 2 + b); ctx.closePath(); ctx.stroke(); ctx.fill();
     });
-    if (layoutGame) drawLayoutGame();
   }
   function ring(x, y, f, col) {
     ctx.lineWidth = 5; ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke();
@@ -1074,7 +1113,7 @@
     label("Mark it! Press " + who, x0 + w / 2, y0 - 26, "#ffd166", 16);
   }
 
-  const RX = 506;
+  const RX = 470, RW = 70, MENU_X = 896;
   function drawHud() {
     ctx.fillStyle = "rgba(40,26,14,.82)"; ctx.fillRect(0, 0, W, 46);
     label(levelName(), 50, 22, "#ffd166", 18);
@@ -1089,10 +1128,10 @@
       label("Boards " + lumber.length, 330, 30, "#e3c08a", 16);
       if (streak > 1) label("Streak x" + streak, 430, 30, "#ffd166", 16);
       Object.keys(SD.RECIPES).forEach((id, i) => {
-        const R = SD.RECIPES[id], x = RX + i * 74, on = recipe === id, lock = !recipeOpen(id);
-        ctx.fillStyle = lock ? "rgba(255,255,255,.08)" : on ? "#ffd166" : "rgba(255,255,255,.18)"; A.rr(ctx, x, 5, 70, 36, 8);
-        ctx.font = '14px "Lilita One"'; ctx.textAlign = "left"; ctx.fillStyle = lock ? "rgba(255,255,255,.35)" : on ? "#3b2a1e" : "#fff";
-        ctx.fillText((i + 1) + " " + (lock ? "Lv " + R.round : R.short), x + 6, 21);
+        const R = SD.RECIPES[id], x = RX + i * RW, on = recipe === id, lock = !recipeOpen(id);
+        ctx.fillStyle = lock ? "rgba(255,255,255,.08)" : on ? "#ffd166" : "rgba(255,255,255,.18)"; A.rr(ctx, x, 5, RW - 4, 36, 8);
+        ctx.font = '13px "Lilita One"'; ctx.textAlign = "left"; ctx.fillStyle = lock ? "rgba(255,255,255,.35)" : on ? "#3b2a1e" : "#fff";
+        ctx.fillText((i + 1) + " " + (lock ? "Later" : R.short), x + 6, 21);
         ctx.font = "800 10px Nunito";
         if (!lock) ctx.fillText(R.boards + " bd" + Object.entries(R.parts || {}).map(([c, n]) => " " + n + c).join(""), x + 6, 35);
       });
@@ -1101,14 +1140,20 @@
     } else {
       for (let i = 0; i < 3; i++) shield(260 + i * 34, 23, i < hearts);
       ctx.textAlign = "center"; label(raiders.filter(r => r.state !== "flee").length + spawnQ.length + " enemies", 420, 30, "#fff", 18);
-      label("Spare boards: " + spares.length, 600, 30, spares.length ? "#bff0c0" : "rgba(255,255,255,.5)", 16);
-      if (spares.length) { ctx.font = "800 12px Nunito"; ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText("Click a wall or press its number to patch it", 700, 28); }
+      label("Spare boards: " + spares.length, 570, 30, spares.length ? "#bff0c0" : "rgba(255,255,255,.5)", 16);
+      if (spares.length) { ctx.font = "800 12px Nunito"; ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText("Click a wall or its number to patch it", 650, 28); }
     }
+    // Menu button, top right
+    ctx.fillStyle = "rgba(255,255,255,.18)"; A.rr(ctx, MENU_X + 4, 5, W - MENU_X - 10, 36, 8);
+    ctx.fillStyle = "#fff"; for (let i = 0; i < 3; i++) ctx.fillRect(MENU_X + 14, 14 + i * 7, 16, 3);
+    ctx.font = "800 10px Nunito"; ctx.textAlign = "center"; ctx.fillText("Esc", MENU_X + 22, 38);
+    if (paused) { ctx.fillStyle = "rgba(20,14,8,.35)"; ctx.fillRect(0, 46, W, H - 46); }
     if (phase === "build") {
+      ctx.fillStyle = "rgba(40,26,14,.72)"; ctx.fillRect(0, twoOn() && owned("safety") ? 500 : 514, 826, 40);
       ctx.fillStyle = "#d9483b"; A.rr(ctx, 836, 498, 114, 34, 9); label("Raid! (Enter)", 893, 521, "#fff", 16);
-      ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "rgba(60,40,20,.9)";
-      ctx.fillText(guest ? "You are player 2.   Arrows: move   Space: use   1-6: build   Enter: raid" : remote ? "Online with " + remote.name + ".   Arrows: move   Space: use   1-6: build" : G.two ? "P1: WASD + E    P2: arrows + /    1-6: build    H: arrow" : "Arrows: move   Space: use   1-6: what to build   H: arrow   M: sound", 12, 528);
-      gearRow();
+      ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "#fff7e6";
+      ctx.fillText(guest ? "You are player 2.   Arrows: move   Walk into it: use   Enter: raid" : remote ? "Online with " + remote.name + ".   Arrows: move   Walk into it: use" : G.two ? "P1: WASD + E    P2: arrows + /    Walk into it: use" : "Arrows: move   Walk into a station to use it   Esc: menu", 12, 528);
+      if (owned("safety")) gearRow();
     }
     if (phase === "place") drawPlaceTray();
     if (phase === "defend") laneNumbers();
@@ -1157,8 +1202,8 @@
     players.forEach((pl, i) => {
       const g = pl.gear, y = twoOn() ? 512 + i * 16 : 528;
       let x = 560;
-      if (twoOn()) { ctx.fillStyle = "rgba(60,40,20,.9)"; ctx.fillText("P" + (i + 1), x - 22, y); }
-      for (const [k, t] of items) { ctx.fillStyle = g[k] ? "#2b8a4a" : "rgba(60,40,20,.45)"; ctx.fillText((g[k] ? "\u2713 " : "\u2013 ") + t, x, y); x += ctx.measureText(t).width + 26; }
+      if (twoOn()) { ctx.fillStyle = "#fff7e6"; ctx.fillText("P" + (i + 1), x - 22, y); }
+      for (const [k, t] of items) { ctx.fillStyle = g[k] ? "#7ee08f" : "rgba(255,247,230,.5)"; ctx.fillText((g[k] ? "\u2713 " : "\u2013 ") + t, x, y); x += ctx.measureText(t).width + 26; }
     });
   }
   function shield(x, y, on) {
@@ -1179,8 +1224,8 @@
     ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fillRect(4, 6, 300, 146); ctx.drawImage(closeCv, 0, 0); ctx.restore();
   }
   function drawBanner(dt) {
-    if (!banner) return; banner.t += dt; if (banner.t > 2.6) { banner = null; return; }
-    const k = Math.min(1, banner.t * 4, (2.6 - banner.t) * 3);
+    if (!banner) return; banner.t += dt; const dur = banner.long ? 4 : 2.6; if (banner.t > dur) { banner = null; return; }
+    const k = Math.min(1, banner.t * 4, (dur - banner.t) * 3);
     ctx.globalAlpha = k; ctx.fillStyle = "rgba(40,26,14,.8)"; ctx.fillRect(0, 210, W, 90);
     label(banner.text, W / 2, 256, "#ffd166", 44); label(banner.sub, W / 2, 286, "#fff", 18); ctx.globalAlpha = 1;
   }
@@ -1189,22 +1234,33 @@
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
-    if (guest) guestFrame(dt);
+    if (paused) { /* menu open */ }
+    else if (guest) guestFrame(dt);
     else if (phase === "build") {
       time -= dt; if (time <= 0) { time = 0; endBuild(false); }
       movePlayers(dt); updateStations(dt);
       if (layoutGame) { layoutGame.t += dt; if (rectDist(player.x, player.y, ST.layout) > 1.2) { /* keep waiting */ } }
       if (stations.layout.board && !stations.layout.done && !layoutGame) startLayout();
     } else if (phase === "defend") updateDefend(dt);
-    updateClose(dt); FX.update(dt);
+    if (!paused) { updateClose(dt); FX.update(dt); }
     if (!bg) bg = makeBg();
+    moveCam(dt);
     const [ox, oy] = FX.offset();
-    ctx.save(); ctx.translate(ox, oy);
-    ctx.drawImage(bg, 0, 0); drawWorld(); FX.draw(ctx); drawOverlays();
+    ctx.save(); ctx.translate(Math.round(ox - cam.x), Math.round(oy - cam.y));
+    ctx.drawImage(bg, -BGX, -BGY); drawWorld(); FX.draw(ctx); drawOverlays();
     ctx.restore();
+    if (layoutGame) drawLayoutGame();
     if (cfg.scen.rain && phase !== "shop") SG.rain(ctx, clock);
     drawHud(); drawClose(); drawBanner(dt); SD.Hook.drawToasts(dt);
     requestAnimationFrame(frame);
+  }
+  // Camera: the whole shop while you build (and in the store), the fort for placing and the raid
+  const SHOP_CAM = { x: -208, y: -96 }, FORT_CAM = { x: 0, y: 0 };
+  const cam = SD.cam = { x: SHOP_CAM.x, y: SHOP_CAM.y };
+  function moveCam(dt) {
+    const t = phase === "place" || phase === "defend" ? FORT_CAM : SHOP_CAM, k = Math.min(1, dt * 3.5);
+    cam.x += (t.x - cam.x) * k; cam.y += (t.y - cam.y) * k;
+    if (Math.abs(t.x - cam.x) < 0.5 && Math.abs(t.y - cam.y) < 0.5) { cam.x = t.x; cam.y = t.y; }
   }
 
   function fit() {
@@ -1289,9 +1345,9 @@
   }
   function guestClick(mx, my) {
     if (layoutGame) return SD.Coop.send("in", { mark: 1 });
-    if (phase === "build" && my < 48) Object.keys(SD.RECIPES).forEach((id, i) => { const x = RX + i * 74; if (mx > x && mx < x + 70) SD.Coop.send("in", { recipe: id }); });
+    if (phase === "build" && my < 48) Object.keys(SD.RECIPES).forEach((id, i) => { const x = RX + i * RW; if (mx > x && mx < x + RW - 4) SD.Coop.send("in", { recipe: id }); });
     if (phase === "build" && mx > 830 && my > 492) SD.Coop.send("in", { raid: 1 });
-    if (phase === "defend") laneSlots().forEach((s, i) => { const p = I.toScreen(10.2, s.i * 2 + 1, 40); if (Math.hypot(mx - p[0], my - p[1]) < 40) SD.Coop.send("in", { patch: i + 1 }); });
+    if (phase === "defend") laneSlots().forEach((s, i) => { const p = I.toScreen(10.2, s.i * 2 + 1, 40); if (Math.hypot(mx + cam.x - p[0], my + cam.y - p[1]) < 40) SD.Coop.send("in", { patch: i + 1 }); });
   }
   // Host: the friend's position and actions
   function remoteIn(m) {
