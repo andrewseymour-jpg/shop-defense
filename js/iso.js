@@ -57,14 +57,27 @@ window.SD = window.SD || {};
     for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
     c.closePath(); c.fillStyle = fill; c.fill();
   }
+  // Drawing resolution: the game is laid out at 960 x 540 but drawn RES times sharper, so it stays crisp when the
+  // page is scaled up (full screen). Picked once from the screen size; at most 2 so Chromebooks aren't overworked.
+  const RES = (() => {
+    const q = parseFloat(new URLSearchParams(location.search).get("res"));   // ?res=1 for slow computers
+    if (q >= 1 && q <= 2) return q;
+    const k = Math.min(screen.width / 990, screen.height / 570) * (window.devicePixelRatio || 1);
+    return k <= 1.1 ? 1 : k <= 1.6 ? 1.5 : 2;
+  })();
+  // a canvas w x h (layout pixels) drawn at RES; its context is scaled so you draw in layout pixels
+  function canvas(w, h) {
+    const cv = document.createElement("canvas"); cv.width = Math.ceil(w * RES); cv.height = Math.ceil(h * RES);
+    const c = cv.getContext("2d"); c.scale(RES, RES); cv.w = w; cv.h = h; return [cv, c];
+  }
+  const snap = v => Math.round(v * RES) / RES;   // line up on a real pixel, so copies stay sharp
   // Cached sprite: a canvas with the tile origin (0,0,0) at (ax, ay)
   const cache = {};
   function sprite(key, w, d, h, fn) {
     if (cache[key]) return cache[key];
     const pad = 16;
     const cw = Math.ceil((w + d) * TW + pad * 2), ch = Math.ceil((w + d) * TH + h + pad * 2);
-    const cv = document.createElement("canvas"); cv.width = cw; cv.height = ch;
-    const c = cv.getContext("2d");
+    const [cv, c] = canvas(cw, ch);
     const ax = d * TW + pad, ay = h + pad;
     const P = (x, y, z) => [ax + (x - y) * TW, ay + (x + y) * TH - (z || 0)];
     fn(c, P);
@@ -72,7 +85,7 @@ window.SD = window.SD || {};
   }
   function drawSprite(ctx, s, x, y, z) {
     const [sx, sy] = toScreen(x, y, z);
-    ctx.drawImage(s.cv, Math.round(sx - s.ax), Math.round(sy - s.ay));
+    ctx.drawImage(s.cv, snap(sx - s.ax), snap(sy - s.ay), s.cv.w, s.cv.h);
   }
-  SD.Iso = { OL, TW, TH, OX, OY, toScreen, screenDirToTile, shade, mix, box, poly, sprite, drawSprite, cache };
+  SD.Iso = { RES, canvas, snap, OL, TW, TH, OX, OY, toScreen, screenDirToTile, shade, mix, box, poly, sprite, drawSprite, cache };
 })();

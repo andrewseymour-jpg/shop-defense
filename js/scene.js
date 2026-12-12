@@ -29,8 +29,8 @@
   const trees = {};
   function tree(k, seed) {
     const key = k + ":" + seed; if (trees[key]) return trees[key];
-    const r = rng(seed), w = Math.round(90 * k), h = Math.round(130 * k), c = document.createElement("canvas"); c.width = w + 8; c.height = h + 8;
-    const g = c.getContext("2d"), cx = c.width / 2, base = h;
+    const r = rng(seed), w = Math.round(90 * k), h = Math.round(130 * k), [c, g] = I.canvas(w + 8, h + 8);
+    const cx = c.w / 2, base = h;
     g.fillStyle = "rgba(30,60,20,.25)"; g.beginPath(); g.ellipse(cx + 6 * k, base, 30 * k, 9 * k, 0, 0, 7); g.fill();
     g.fillStyle = "#8a5a33"; g.strokeStyle = OL; g.lineWidth = 2.4; g.beginPath(); g.roundRect(cx - 6 * k, base - 46 * k, 12 * k, 46 * k, 3); g.fill(); g.stroke();
     const blobs = [[0, -70, 30], [-20, -58, 22], [20, -60, 23], [-8, -88, 22], [12, -84, 20]].map(([x, y, rr]) => [cx + x * k + (r() - 0.5) * 4, base + y * k, rr * k]);
@@ -68,7 +68,7 @@
     for (const [x, y, k] of [[-250, 250, 1], [-170, 300, 0.8], [-262, 380, 1.1], [-120, 470, 0.9], [-230, 520, 0.85]]) list.push([x, y, k]);
     // keep the trees out of the fort's field
     const inField = (x, y) => { const tx = ((x - 352) / 32 + (y - 96) / 16) / 2, ty = ((y - 96) / 16 - (x - 352) / 32) / 2; return (tx > 9.5 && ty > -2 && ty < 11.5) || (tx > 10 && tx < 11.9) || (tx > 13.9 && tx < 15.9); };
-    list.filter(([x, y]) => !inField(x, y + 10)).sort((a, b) => a[1] - b[1]).forEach(([x, y, k], i) => { const t = tree(Math.round(k * 10) / 10, i % 7); g.drawImage(t.cv, Math.round(x - t.ax), Math.round(y - t.ay)); });
+    list.filter(([x, y]) => !inField(x, y + 10)).sort((a, b) => a[1] - b[1]).forEach(([x, y, k], i) => { const t = tree(Math.round(k * 10) / 10, i % 7); g.drawImage(t.cv, Math.round(x - t.ax), Math.round(y - t.ay), t.cv.w, t.cv.h); });
     for (const [x, y, k] of [[-60, 420, 1], [-200, 560, 0.9], [-280, 330, 1], [760, 210, 0.8]]) bush(g, x, y, k);
     for (const [x, y, k] of [[-20, 470, 1], [-150, 400, 0.8], [-260, 470, 1.2], [830, 120, 1], [940, 60, 0.8]]) rock(g, x, y, k);
   }

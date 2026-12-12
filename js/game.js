@@ -2,7 +2,8 @@
 (function () {
   const I = SD.Iso, A = SD.Art, FX = SD.FX, S = FX.S;
   const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
-  const W = 960, H = 540;
+  const W = 960, H = 540, RES = I.RES;
+  cv.width = W * RES; cv.height = H * RES;   // drawn sharper than the layout size (see SD.Iso.RES)
 
   // ---------- Layout ----------
   // The shop floor runs from x = X0 to 10 and y = 0 to 10 (the fort wall is at x = 10).
@@ -202,7 +203,7 @@
   // The world is bigger than the screen: the camera shows the whole shop while you build, the fort in a raid.
   const BGX = 280, BGY = 140;
   function makeBg() {
-    const c = document.createElement("canvas"); c.width = W + BGX; c.height = H + BGY; const g = c.getContext("2d");
+    const [c, g] = I.canvas(W + BGX, H + BGY);
     g.translate(BGX, BGY);
     const SC = SD.Scene;
     SC.outdoors(g, BGX, BGY, W, H);
@@ -245,14 +246,19 @@
   }
   function use(pl) {
     if (guest) { // online friend: tell the host what to use
-      if (layoutGame && rectDist(pl.x, pl.y, ST.layout) < 1.4) return SD.Coop.send("in", { mark: 1 });
+      if (layoutGame) return;
       const k = as(pl, nearStation); if (k) SD.Coop.send("in", { bump: k }); return;
     }
-    if (layoutGame && (!twoOn() || rectDist(pl.x, pl.y, ST.layout) < 1.4)) return markLayout();
+    if (layoutGame) return;
     as(pl, () => { const k = nearStation(); if (k) { stations[k].cd = 0; bump(k); } });
   }
   // Menu: pauses the game (not online, where the other player keeps going)
   let paused = false;
+  // Raid speed: 1x, 2x or 5x (the host decides online). Kept between waves.
+  let speed = 1;
+  const SPEEDS = [1, 2, 5], SPX = 772;
+  function setSpeed(n) { if (!SPEEDS.includes(n)) return; if (guest) { SD.Coop.send("in", { speed: n }); return; } speed = n; S.tick(); }
+  const nextSpeed = () => SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
   const KEYS_HELP = () => guest || remote ? "Arrows: move. Touch a station or press Space to use it. 1-6: what to build. Enter: raid."
     : G.two ? "P1: WASD, touch or E to use. P2: arrows, touch or / to use. 1-6: what to build. Enter: raid."
     : "Arrows or WASD: move. Walk into a station (or press Space) to use it. 1-6: what to build. Enter: raid.";
@@ -273,7 +279,9 @@
     const who = useKey(e);
     if (who != null && phase === "build" && !e.repeat) use(players[guest ? 1 : who]);
     if (guest) { guestKey(e); return; }
-    if (phase === "build" && !layoutGame) {
+    if (phase === "build" && layoutGame) {
+      const n = parseInt(e.key, 10); if (n >= 1 && n <= 4) pickLayout(n - 1);
+    } else if (phase === "build") {
       const n = parseInt(e.key, 10);
       const ids = Object.keys(SD.RECIPES);
       if (n >= 1 && n <= ids.length && recipeOpen(ids[n - 1])) { recipe = ids[n - 1]; S.tick(); }
@@ -284,6 +292,7 @@
     } else if (phase === "defend") {
       const n = parseInt(e.key, 10);
       if (n >= 1 && n <= 5) patch(laneSlots()[n - 1]);
+      if (e.key.toLowerCase() === "s" && !G.two) setSpeed(nextSpeed());
     }
     if (e.key.toLowerCase() === "m") FX.toggleMute();
     if (e.key.toLowerCase() === "h") G.guide = !G.guide;
@@ -297,12 +306,13 @@
     if (mx > MENU_X && my < 46) { openMenu(); return; }
     if (mx > FULL_X && mx < FULL_X + 42 && my < 46) { SD.UI.fullscreen(); return; }
     if (guest) { guestClick(mx, my); return; }
-    if (layoutGame) { markLayout(); return; }
+    if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) pickLayout(i); return; }
     if (phase === "build" && my < 48) {
       Object.keys(SD.RECIPES).forEach((id, i) => { const x = RX + i * RW; if (mx > x && mx < x + RW - 4 && recipeOpen(id)) { recipe = id; S.tick(); } });
     }
     if (phase === "build" && mx > 830 && my > 492) endBuild(true);
     if (phase === "place") placeClick(mx, my);
+    if (phase === "defend" && my > 496 && mx > SPX) { SPEEDS.forEach((n, i) => { if (mx > SPX + i * 60 && mx < SPX + i * 60 + 54) setSpeed(n); }); return; }
     if (phase === "defend") { const s = laneSlots().find(s => { const p = I.toScreen(10.2, s.i * 2 + 1, 40); return Math.hypot(mx + cam.x - p[0], my + cam.y - p[1]) < 40; }); if (s) patch(s); }
   });
 
@@ -404,6 +414,7 @@
     }
     if (PROC.includes(k)) {
       if (c) {
+        if (ST[k].code && c.has(ST[k].code)) return say(k, "Done here");
         if (!st.board) { loadOn(k, c); player.carry = null; S.drop(); return; }
         if (k === "planer" && tool(k).infeed && st.queue.length < 3) { st.queue.push(c); player.carry = null; S.drop(); say(k, "In line: " + st.queue.length, "#8fd3ff"); return; }
         return say(k, "Busy");
@@ -540,22 +551,43 @@
     }
   }
 
-  // Layout mini-game: stop the marker on the line
+  // Layout quiz: the build clock stops and the player reads the tape (4 choices).
+  // Level 1 reads to the 1/2 inch, level 2 to 1/4, level 3 to 1/8, then 1/16.
   function startLayout() {
     if (layoutGame) return;
-    layoutGame = { t: 0, target: 0.25 + Math.random() * 0.5, len: 24 + Math.floor(Math.random() * 24) };
+    const den = [2, 4, 8, 16][Math.min(4, G.level) - 1], step = 16 / den;
+    const start = 18 + Math.floor(Math.random() * 20);
+    // target in sixteenths of an inch, on a tick, not on the first or last half inch
+    const ticks = 6 * den, ti = Math.round(den / 2) + Math.floor(Math.random() * (ticks - den + 1));
+    const target = start * 16 + ti * step;
+    const pool = [-1, 1, -2, 2, -3, 3].map(n => target + n * step).concat([target - 16, target + 16]).filter(v => v > 0 && v !== target);
+    const wrong = [];
+    while (wrong.length < 3 && pool.length) { const v = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; if (!wrong.includes(v)) wrong.push(v); }
+    const choices = [target].concat(wrong).sort(() => Math.random() - 0.5);
+    layoutGame = { den, start, target, choices };
   }
-  function markLayout() {
-    const st = stations.layout; if (!layoutGame || !st.board) return;
-    const pos = layoutPos(), d = Math.abs(pos - layoutGame.target);
-    const err = d < 0.04 ? 0 : d < 0.1 ? 1 : 2;
+  function inches(v) {
+    const w = Math.floor(v / 16); let n = v % 16, d = 16;
+    while (n && n % 2 === 0) { n /= 2; d /= 2; }
+    return (n ? w + " " + n + "/" + d : String(w)) + " in.";
+  }
+  function pickLayout(i) {
+    const st = stations.layout, q = layoutGame; if (!q || !st.board || q.choices[i] == null) return;
+    const off = Math.abs(q.choices[i] - q.target) / (16 / q.den);
+    const err = off === 0 ? 0 : off <= 1 ? 1 : 2;
     st.board.markErr = err; st.board.steps.push("L"); st.done = true; layoutGame = null;
     if (err === 0) G.mastery.L++;
     const p = stPos("layout", 70);
-    FX.float(err === 0 ? "On the mark!" : err === 1 ? "Close" : "Off the mark", p[0], p[1], err === 0 ? "#ffd166" : err === 1 ? "#fff" : "#ff8a7a", 22);
+    FX.float(err === 0 ? "On the mark!" : "It was " + inches(q.target), p[0], p[1], err === 0 ? "#ffd166" : err === 1 ? "#fff" : "#ff8a7a", 22);
     err === 0 ? S.clean() : err === 2 ? S.bad() : S.pick();
   }
-  function layoutPos() { const t = layoutGame.t * 0.8; return 0.5 - 0.5 * Math.cos(t * Math.PI); }
+  // where the answer buttons are (screen px)
+  const LQ = { x: 230, y: 282, w: 500, h: 220 };
+  function layoutButton(i) { const bw = 112; return [LQ.x + 16 + i * (bw + 8), LQ.y + 160, bw, 44]; }
+  function layoutHit(mx, my) {
+    for (let i = 0; i < 4; i++) { const [x, y, w, h] = layoutButton(i); if (mx > x && mx < x + w && my > y && my < y + h) return i; }
+    return -1;
+  }
 
   function checkAssembly() {
     const need = SD.RECIPES[recipe].boards;
@@ -1100,18 +1132,34 @@
     ctx.lineWidth = 4; ctx.strokeStyle = "rgba(40,25,10,.8)"; ctx.strokeText(t, x, y); ctx.fillStyle = col || "#fff"; ctx.fillText(t, x, y);
   }
   function drawLayoutGame() {
-    const x0 = 300, y0 = 440, w = 360;
-    ctx.fillStyle = "rgba(30,20,10,.75)"; A.rr(ctx, x0 - 16, y0 - 44, w + 32, 84, 12);
-    ctx.fillStyle = "#f2c400"; ctx.fillRect(x0, y0 - 10, w, 26);
-    ctx.fillStyle = "#222"; ctx.font = "800 11px Nunito"; ctx.textAlign = "center";
-    for (let i = 0; i <= 48; i++) { const x = x0 + (i / 48) * w; ctx.fillRect(x, y0 - 10, 1, i % 4 === 0 ? 12 : 6); if (i % 8 === 0) ctx.fillText(String(layoutGame.len - 4 + i / 8 * 2), x, y0 + 14); }
-    const tx = x0 + layoutGame.target * w;
-    ctx.fillStyle = "#d9483b"; ctx.fillRect(tx - 2, y0 - 16, 4, 38);
-    const px = x0 + layoutPos() * w;
-    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(px - 9, y0 - 30); ctx.lineTo(px + 9, y0 - 30); ctx.lineTo(px, y0 - 14); ctx.fill();
-    let who = "Space";
-    if (G.two && !remote && !guest) { const np = players.reduce((a, b) => rectDist(b.x, b.y, ST.layout) < rectDist(a.x, a.y, ST.layout) ? b : a); who = np.i ? "/" : "E"; }
-    label("Mark it! Press " + who, x0 + w / 2, y0 - 26, "#ffd166", 16);
+    const q = layoutGame, { x, y, w, h } = LQ;
+    ctx.fillStyle = "rgba(30,20,10,.88)"; A.rr(ctx, x, y, w, h, 14);
+    label("Read the tape at the red mark", x + w / 2, y + 30, "#ffd166", 20);
+    ctx.font = "800 11px Nunito, sans-serif"; ctx.fillStyle = "#d8c8b0"; ctx.textAlign = "center";
+    ctx.fillText("The clock is stopped. Press 1 to 4 or click.", x + w / 2, y + 46);
+    // the tape: 6 inches
+    const tx = x + 40, tw = w - 80, ty = y + 62, th = 54, ppi = tw / 6;
+    ctx.fillStyle = "#e0b000"; ctx.fillRect(tx - 22, ty + 3, tw + 44, th);
+    ctx.fillStyle = "#f6cf1c"; ctx.fillRect(tx - 22, ty, tw + 44, th);
+    ctx.fillStyle = "#2a2018";
+    for (let i = 0; i <= 6 * q.den; i++) {
+      const px = I.snap(tx + i / q.den * ppi), f = i * 16 / q.den;
+      const len = f % 16 === 0 ? 26 : f % 8 === 0 ? 19 : f % 4 === 0 ? 14 : f % 2 === 0 ? 10 : 7;
+      ctx.fillRect(px - (f % 16 === 0 ? 1 : 0.5), ty, f % 16 === 0 ? 2 : 1, len);
+      if (f % 16 === 0) { ctx.font = "900 15px Nunito, sans-serif"; ctx.fillText(String(q.start + i / q.den), px, ty + 44); }
+    }
+    // pencil mark
+    const mx = I.snap(tx + (q.target - q.start * 16) / 16 * ppi);
+    ctx.fillStyle = "#d9483b"; ctx.fillRect(mx - 1.5, ty - 10, 3, 38);
+    ctx.beginPath(); ctx.moveTo(mx - 7, ty - 16); ctx.lineTo(mx + 7, ty - 16); ctx.lineTo(mx, ty - 6); ctx.fill();
+    // choices
+    for (let i = 0; i < 4; i++) {
+      const [bx, by, bw, bh] = layoutButton(i);
+      ctx.fillStyle = "#fff7e6"; A.rr(ctx, bx, by, bw, bh, 10);
+      ctx.fillStyle = "#d9483b"; A.rr(ctx, bx + 6, by + 10, 22, 24, 6);
+      ctx.fillStyle = "#fff"; ctx.font = "900 14px Nunito, sans-serif"; ctx.textAlign = "center"; ctx.fillText(String(i + 1), bx + 17, by + 27);
+      ctx.fillStyle = "#3b2a1e"; ctx.font = "900 14px Nunito, sans-serif"; ctx.fillText(inches(q.choices[i]), bx + 71, by + 27);
+    }
   }
 
   const RX = 466, RW = 66, MENU_X = 908, FULL_X = 862;
@@ -1161,7 +1209,16 @@
       if (owned("safety")) gearRow();
     }
     if (phase === "place") drawPlaceTray();
-    if (phase === "defend") laneNumbers();
+    if (phase === "defend") { laneNumbers(); speedButtons(); }
+  }
+  function speedButtons() {
+    ctx.fillStyle = "rgba(40,26,14,.72)"; A.rr(ctx, SPX - 8, 490, W - SPX + 2, 46, 10);
+    SPEEDS.forEach((n, i) => {
+      const x = SPX + i * 60, on = speed === n;
+      ctx.fillStyle = on ? "#ffd166" : "rgba(255,255,255,.18)"; A.rr(ctx, x, 496, 54, 34, 8);
+      ctx.textAlign = "center"; label(n + "x", x + 27, 520, on ? "#3b2a1e" : "#fff", 20);
+    });
+    ctx.font = "800 11px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.textAlign = "left"; ctx.fillText(guest ? "Speed" : G.two ? "Speed" : "Speed (S)", SPX - 2, 486 + 0);
   }
   function laneNumbers() {
     laneSlots().forEach((s, i) => {
@@ -1217,7 +1274,7 @@
   }
 
   // Close-up card (top right), about 3 seconds each
-  const closeCv = document.createElement("canvas"); closeCv.width = 300; closeCv.height = 146; const cc = closeCv.getContext("2d");
+  const [closeCv, cc] = I.canvas(300, 146);
   function updateClose(dt) {
     if (!closeNow && closeups.length) { closeNow = { ...closeups.shift(), t: 0 }; SD.Closeup.card(cc, closeNow.kind, 300, 146); }
     if (closeNow) { closeNow.t += dt; if (closeNow.t > 3.2) closeNow = null; }
@@ -1226,7 +1283,7 @@
     if (!closeNow) return;
     const k = Math.min(1, closeNow.t * 5, (3.2 - closeNow.t) * 5);
     ctx.save(); ctx.globalAlpha = k; ctx.translate(648, 58 + (1 - k) * -20);
-    ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fillRect(4, 6, 300, 146); ctx.drawImage(closeCv, 0, 0); ctx.restore();
+    ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fillRect(4, 6, 300, 146); ctx.drawImage(closeCv, 0, 0, 300, 146); ctx.restore();
   }
   function drawBanner(dt) {
     if (!banner) return; banner.t += dt; const dur = banner.long ? 4 : 2.6; if (banner.t > dur) { banner = null; return; }
@@ -1242,21 +1299,23 @@
     if (paused) { /* menu open */ }
     else if (guest) guestFrame(dt);
     else if (phase === "build") {
-      time -= dt; if (time <= 0) { time = 0; endBuild(false); }
-      movePlayers(dt); updateStations(dt);
-      if (layoutGame) { layoutGame.t += dt; if (rectDist(player.x, player.y, ST.layout) > 1.2) { /* keep waiting */ } }
+      if (!layoutGame) { // the layout quiz stops the clock and the shop
+        time -= dt; if (time <= 0) { time = 0; endBuild(false); }
+        movePlayers(dt); updateStations(dt);
+      }
       if (stations.layout.board && !stations.layout.done && !layoutGame) startLayout();
-    } else if (phase === "defend") updateDefend(dt);
+    } else if (phase === "defend") for (let i = 0; i < speed && phase === "defend"; i++) updateDefend(dt);
     if (!paused) { updateClose(dt); FX.update(dt); }
     if (!bg) bg = makeBg();
     moveCam(dt);
     const [ox, oy] = FX.offset();
-    ctx.save(); ctx.translate(Math.round(ox - cam.x), Math.round(oy - cam.y));
-    ctx.drawImage(bg, -BGX, -BGY); SD.Scene.clockHands(ctx); drawWorld(); FX.draw(ctx); drawOverlays();
+    ctx.setTransform(RES, 0, 0, RES, 0, 0);
+    ctx.save(); ctx.translate(I.snap(ox - cam.x), I.snap(oy - cam.y));
+    ctx.drawImage(bg, -BGX, -BGY, bg.w, bg.h); SD.Scene.clockHands(ctx); drawWorld(); FX.draw(ctx); drawOverlays();
     ctx.restore();
-    if (layoutGame) drawLayoutGame();
     if (cfg.scen.rain && phase !== "shop") SG.rain(ctx, clock);
-    drawHud(); drawClose(); drawBanner(dt); SD.Hook.drawToasts(dt);
+    drawHud(); drawClose(); drawBanner(dt);
+    if (layoutGame) drawLayoutGame(); SD.Hook.drawToasts(dt);
     requestAnimationFrame(frame);
   }
   // Camera: the whole shop while you build (and in the store), the fort for placing and the raid
@@ -1300,7 +1359,7 @@
     const st = {};
     for (const k in stations) { const x = stations[k]; st[k] = { board: plain(x.board), queue: x.queue.map(plain), out: x.out.map(plain), work: x.work, done: x.done, stall: x.stall, dust: x.dust, blocked: x.blocked, clog: x.clog }; }
     return {
-      ph: phase, time, hearts, recipe, bin, level: G.level, wave: G.wave, coins: G.coins, up: G.upgrades, lumber: lumber.length, spawn: spawnQ.length,
+      ph: phase, time, hearts, recipe, bin, speed, level: G.level, wave: G.wave, coins: G.coins, up: G.upgrades, lumber: lumber.length, spawn: spawnQ.length,
       pl: players.map(p => ({ x: p.x, y: p.y, face: p.face, walk: p.walk, moving: p.moving, carry: plain(p.carry), tool: p.tool, gear: p.gear, look: p.look })),
       st, pile: pile.map(plain), yard, slots, cats, decoys, spares, placeQ, placeSel, raiders,
       rocks: rocks.map(k => Object.assign({}, k, { target: null })), drying: drying.map(d => ({ b: plain(d.b), t: d.t })),
@@ -1314,7 +1373,7 @@
     const key = s.level + "/" + s.wave + "/" + s.up.length;
     G.level = s.level; G.wave = s.wave; G.upgrades = s.up; G.coins = s.coins;
     if (key !== lastSnapKey) { lastSnapKey = key; cfg = twoCfg(SG.waveCfg(G.level, G.wave)); bg = null; }
-    phase = s.ph; time = s.time; hearts = s.hearts; recipe = s.recipe; bin = s.bin;
+    phase = s.ph; time = s.time; hearts = s.hearts; recipe = s.recipe; bin = s.bin; speed = s.speed || 1;
     lumber = new Array(s.lumber).fill(null); spawnQ = new Array(s.spawn).fill(null);
     setPlayers();
     s.pl.forEach((q, i) => {
@@ -1328,7 +1387,7 @@
     raiders = s.raiders.map(r => { const o = old[r.id]; r.tx = r.x; r.ty = r.y; if (o) { r.x = o.x; r.y = o.y; } return r; });
     rocks = s.rocks; drying = s.drying.map(d => ({ b: revive(d.b), t: d.t }));
     assembling = s.asm && Object.assign({}, s.asm, { boards: s.asm.boards.map(revive), fast: SD.FASTENERS.find(f => f.id === s.asm.fast) });
-    if (s.lay) { if (!layoutGame || Math.abs(layoutGame.t - s.lay.t) > 0.3) layoutGame = s.lay; else Object.assign(layoutGame, { target: s.lay.target, len: s.lay.len }); } else layoutGame = null;
+    layoutGame = s.lay || null;
     const bk = s.bn ? s.bn.text + s.bn.sub : "";
     if (bk && bk !== lastBanner) banner = { text: s.bn.text, sub: s.bn.sub, t: 0 };
     lastBanner = bk;
@@ -1339,28 +1398,30 @@
   let hostBusy = false;
   function guestFrame(dt) {
     const me = players[1];
-    if (me && (phase === "build")) {
+    if (me && phase === "build" && !layoutGame) {
       as(me, () => { const sets = [ARROWS, WASD]; let sx = 0, sy = 0; for (const [u, d, l, r] of sets) { if (keys[u]) sy = -1; if (keys[d]) sy = 1; if (keys[l]) sx = -1; if (keys[r]) sx = 1; } movePlayer(dt, sx, sy); });
       const now = performance.now();
       const pos = [+me.x.toFixed(3), +me.y.toFixed(3), me.face, me.moving ? 1 : 0, +me.walk.toFixed(2)], key = pos.slice(0, 4).join();
       if (now - lastSend > 1000 / ((SD.CONFIG && SD.CONFIG.coopHz) || 8) && key !== lastPos) { lastSend = now; lastPos = key; SD.Coop.send("in", { pos }); }
     }
-    if (phase === "build") time = Math.max(0, time - dt);
-    if (layoutGame) layoutGame.t += dt;
-    const k = Math.min(1, dt * 10), p0 = players[0];
+    if (phase === "build" && !layoutGame) time = Math.max(0, time - dt);
+    const k = Math.min(1, dt * 10 * (phase === "defend" ? speed : 1)), p0 = players[0];
     if (p0 && p0.tx != null) { p0.x += (p0.tx - p0.x) * k; p0.y += (p0.ty - p0.y) * k; if (p0.moving) p0.walk += dt * 14; }
     for (const r of raiders) if (r.tx != null) { r.x += (r.tx - r.x) * k; r.y += (r.ty - r.y) * k; r.walk += dt * 8; }
   }
   function guestKey(e) {
     const n = parseInt(e.key, 10), ids = Object.keys(SD.RECIPES);
+    if (layoutGame) { if (n >= 1 && n <= 4) SD.Coop.send("in", { pick: n - 1 }); return; }
     if (phase === "build" && n >= 1 && n <= ids.length) SD.Coop.send("in", { recipe: ids[n - 1] });
     if (phase === "defend" && n >= 1 && n <= 5) SD.Coop.send("in", { patch: n });
+    if (phase === "defend" && e.key.toLowerCase() === "s") setSpeed(nextSpeed());
     if (e.key === "Enter" && (phase === "build" || phase === "place")) SD.Coop.send("in", { raid: 1 });
   }
   function guestClick(mx, my) {
-    if (layoutGame) return SD.Coop.send("in", { mark: 1 });
+    if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) SD.Coop.send("in", { pick: i }); return; }
     if (phase === "build" && my < 48) Object.keys(SD.RECIPES).forEach((id, i) => { const x = RX + i * RW; if (mx > x && mx < x + RW - 4) SD.Coop.send("in", { recipe: id }); });
     if (phase === "build" && mx > 830 && my > 492) SD.Coop.send("in", { raid: 1 });
+    if (phase === "defend" && my > 496 && mx > SPX) { SPEEDS.forEach((n, i) => { if (mx > SPX + i * 60 && mx < SPX + i * 60 + 54) setSpeed(n); }); return; }
     if (phase === "defend") laneSlots().forEach((s, i) => { const p = I.toScreen(10.2, s.i * 2 + 1, 40); if (Math.hypot(mx + cam.x - p[0], my + cam.y - p[1]) < 40) SD.Coop.send("in", { patch: i + 1 }); });
   }
   // Host: the friend's position and actions
@@ -1371,11 +1432,12 @@
     if (m.pos && p2) { [p2.x, p2.y, p2.face] = m.pos; p2.moving = !!m.pos[3]; p2.walk = m.pos[4]; }
     if (phase === "build") {
       if (m.bump && stations[m.bump] && p2) { stations[m.bump].cd = 0; as(p2, () => bump(m.bump)); }
-      if (m.mark && layoutGame) markLayout();
+      if (m.pick != null && layoutGame) pickLayout(m.pick);
       if (m.recipe && SD.RECIPES[m.recipe] && recipeOpen(m.recipe)) { recipe = m.recipe; S.tick(); }
       if (m.raid) endBuild(true);
     } else if (phase === "place" && m.raid) { autoPlaceAll(); startDefend(); }
     else if (phase === "defend" && m.patch) patch(laneSlots()[m.patch - 1]);
+    if (phase === "defend" && m.speed) setSpeed(m.speed);
   }
   function remoteTick(now) {
     const hz = phase === "shop" || phase === "summary" ? 1 : ((SD.CONFIG && SD.CONFIG.coopHz) || 8);
@@ -1404,13 +1466,14 @@
     snap, applySnap, startHost, startGuest, remoteIn, guestResult, myLook, coop: () => ({ remote: !!remote, guest: !!guest, phase, busy: hostBusy }),
     stopHost: () => { remote = null; },
     endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y, i) => { const p = players[i || 0]; p.x = x; p.y = y; }, players: () => players, setTwo: on => { G.two = on; setPlayers(); },
-    bump: (k, i) => as(players[i || 0], () => bump(k)), markLayout, tool, guide: guideTarget, hook: () => ({ stats: G.stats, badges: G.badges, daily: G.daily, looks: G.looks, days: G.days }),
+    bump: (k, i) => as(players[i || 0], () => bump(k)), pickLayout, layoutQ: () => layoutGame, tool, guide: guideTarget, hook: () => ({ stats: G.stats, badges: G.badges, daily: G.daily, looks: G.looks, days: G.days }),
     give: (type, str, species) => yard.push({ type, species: species || "pine", str, mult: 1, fastFault: null, faults: str < 70 ? ["cup"] : [], wet: false }),
     own: (...ids) => { ids.forEach(id => { if (!G.has(id)) G.upgrades.push(id); }); bg = null; },
     carry: (o, i) => { players[i || 0].carry = new SD.Board(o); },
     setRound: r => { G.level = r; G.wave = 1; startBuild(false); },
     setLevel: (l, w) => { G.level = l; G.wave = w || 1; slots = freshSlots(); cats = []; decoys = []; startBuild(false); },
     placeAll: () => { autoPlaceAll(); startDefend(); }, targets: () => placeQ[placeSel] ? targets(placeQ[placeSel]) : [], placeClick,
+    speed: n => { if (n) speed = n; return speed; },
     defs: () => ({ slots, cats, decoys, spares, raiders, hearts }), patch: i => patch(laneSlots()[i])
   };
 })();

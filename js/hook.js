@@ -133,7 +133,7 @@
   // Drawn on their own canvas above the store and summary panels
   let tctx = null, dirty = false;
   function drawToasts(dt) {
-    if (!tctx) { const cv = document.getElementById("toastCv"); if (!cv) return; tctx = cv.getContext("2d"); }
+    if (!tctx) { const cv = document.getElementById("toastCv"); if (!cv) return; cv.width = 960 * SD.Iso.RES; cv.height = 540 * SD.Iso.RES; tctx = cv.getContext("2d"); tctx.scale(SD.Iso.RES, SD.Iso.RES); }
     if (dirty) { tctx.clearRect(0, 0, 960, 540); dirty = false; }
     if (!cur && !toasts.length) return;
     dirty = true; drawToast(tctx, dt);
