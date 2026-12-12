@@ -3,6 +3,7 @@
 // otherwise a demo server kept in this browser's localStorage, with the same calls.
 (function () {
   const C = SD.CONFIG || {};
+  if (C.supabaseUrl) C.supabaseUrl = C.supabaseUrl.trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
   const online = !!(C.supabaseUrl && C.supabaseKey);
   // Older projects give an "anon" key (a JWT, starts with eyJ); newer ones a "publishable" key (sb_publishable_...), which goes only in the apikey header
   const jwt = /^eyJ/.test(C.supabaseKey || "");

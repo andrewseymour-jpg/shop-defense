@@ -4,7 +4,7 @@
 // The anon key is meant to be public: students can only call the sd_* functions.
 window.SD = window.SD || {};
 SD.CONFIG = {
-  supabaseUrl: "",
-  supabaseKey: "",
+  supabaseUrl: "https://iopikgcnjigelgtiasly.supabase.co",
+  supabaseKey: "sb_publishable_7_Mytfso4ObyTBIqSINWag_54MC8Ss4",
   coopHz: 8 // co-op updates per second (lower it if a big class hits the Supabase message limit)
 };
