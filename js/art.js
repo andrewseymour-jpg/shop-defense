@@ -262,14 +262,21 @@
       }
     });
   }
+  // Braced post: a thick upright post standing in front of the wall's middle, taller than the wall, with iron straps,
+  // and two kickers down to the ground on each side, so it reads as a post, not another wall
   function brace(species) {
-    return I.sprite("brace" + species, 1, 2, 60, (c, P) => {
-      const col = sh(SPEC[species], -0.15);
-      for (const y of [0.4, 1.5]) {
-        const a = P(-0.6, y, 0), b = P(0.1, y, 40);
-        c.lineCap = "round"; c.strokeStyle = OL; c.lineWidth = 11; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
-        c.strokeStyle = col; c.lineWidth = 6; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
-      }
+    return I.sprite("brace2" + species, 2, 2, 80, (c, P) => {
+      const col = sh(SPEC[species], -0.1), dk = sh(SPEC[species], -0.35);
+      const kick = (a, b) => {
+        c.lineCap = "round"; c.strokeStyle = OL; c.lineWidth = 9; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+        c.strokeStyle = col; c.lineWidth = 5; c.stroke();
+      };
+      kick(P(1.12, 0.92, 46), P(1.12, 0.12, 0));
+      box(c, P, 0.98, 0.86, 0, 0.3, 0.3, 66, col);                 // post
+      box(c, P, 0.95, 0.83, 66, 0.36, 0.36, 5, dk);                 // cap
+      for (const z of [14, 50]) box(c, P, 0.975, 0.855, z, 0.31, 0.31, 4, "#5d6870", { edge: false });  // iron straps
+      kick(P(1.14, 1.18, 46), P(1.14, 1.92, 0));
+      const q = P(1.28, 1.0, 32); c.fillStyle = "#3b4146"; c.beginPath(); c.arc(q[0], q[1], 2, 0, 7); c.fill();  // bolt
     });
   }
   function catapultBase(species) {

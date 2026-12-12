@@ -17,7 +17,7 @@
     dry: { x: -5, y: 8.4, w: 1, d: 1.4, top: 56, label: "Drying rack", own: "dry" },
     jointer: { x: -2.5, y: 0, w: 2, d: 1, top: 40, code: "J", stage: 3 },
     planer: { x: 1, y: 0, w: 2, d: 1, top: 40, code: "P", stage: 3 },
-    dust: { x: 8.9, y: 0, w: 1, d: 1, top: 40, label: "Dust", stage: 3 },
+    dust: { x: 8.4, y: 4.3, w: 1, d: 1, top: 40, label: "Dust", stage: 3 },
     router: { x: 5.8, y: 0, w: 1.2, d: 1, top: 34, code: "M", stage: 7 },
     rip: { x: -2, y: 3.5, w: 2, d: 2, top: 36, code: "R", stage: 4 },
     layout: { x: 1.5, y: 3.5, w: 2, d: 1, top: 36, code: "L", label: "Layout", stage: 2 },
@@ -42,7 +42,7 @@
     has(id) { return this.upgrades.includes(id); }
   };
   function freshSlots() { return [0, 1, 2, 3, 4].map(i => ({ i, gap: false, layers: [], post: null })); }
-  let slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
+  let made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
   let cfg = null, placeSel = 0, endNote = null;
   let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
   let player, players = [], stations, coopStash = null, remote = null, guest = null, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
@@ -202,7 +202,7 @@
     cfg = SG.waveCfg(G.level, G.wave);
     if (twoOn()) cfg = twoCfg(cfg);
     pan.x = pan.y = 0;
-    phase = "build"; time = cfg.time; hearts = 3; raiders = []; rocks = []; closeups = []; closeNow = null; bin = 0;
+    phase = "build"; time = cfg.time; hearts = 3; made = []; raiders = []; rocks = []; closeups = []; closeNow = null; bin = 0;
     setPlayers(); players.forEach(p => { p.gear = {}; p.tool = null; p.gearDone = false; });
     for (const k in stations) stations[k].dust = 0;
     slots.forEach((s, i) => { s.gap = GAP_ORDER.indexOf(i) < cfg.gaps; });
@@ -713,7 +713,7 @@
     }
     faults.unshift(...partFaults);
     const def = { type: a.recipe, species, str: Math.max(5, str2), mult: a.fast.mult(hard, drill), fastFault: a.fast.fault(hard, drill), faults, wet: a.boards.some(b => b.wet) };
-    yard.push(def);
+    yard.push(def); made.push(def);
     if (phase === "defend") placeReady();
     G.mastery.A++;
     if (drill || G.has("brad") || G.has("jig")) roundStats.power = true;
@@ -744,12 +744,13 @@
   function targets(def) {
     const w = SD.RECIPES[def.type].where, out = [];
     if (w === "gap") for (const s of laneSlots()) {
-      if (def.type === "post" ? (s.layers.length && !s.post) : s.layers.length < 3) { const p = I.toScreen(10.3, s.i * 2 + 1, 34); out.push({ kind: "gap", s, x: p[0], y: p[1] }); }
+      if (def.type === "post" ? !s.post : s.layers.length < 3) { const p = I.toScreen(10.3, s.i * 2 + 1, 34); out.push({ kind: "gap", s, x: p[0], y: p[1] }); }
     }
     if (w === "tower") TOWERS.forEach((T, i) => { if (!cats.some(c => c.spot === i)) { const p = I.toScreen(T.x + 0.9, T.y + 0.9, 20); out.push({ kind: "tower", spot: i, x: p[0], y: p[1] }); } });
     if (w === "field") for (const s of laneSlots()) if (!decoys.some(d => d.slot === s.i)) { const p = I.toScreen(13.6, s.i * 2 + 1, 10); out.push({ kind: "field", s, x: p[0], y: p[1] }); }
     return out;
   }
+  function brace(L) { if (L.braced) return; L.braced = true; L.max *= 1.5; L.hp *= 1.5; }
   function placeAt(def, t) {
     if (t.kind === "tower") {
       cats.push({ kind: def.type, spot: t.spot, q: def.str, species: def.species, t: 0, arm: 0, ang: Math.PI, pull: 0, faults: def.faults });
@@ -761,21 +762,23 @@
       return { x: 13.6, y: t.s.i * 2 + 1 };
     }
     const s = t.s;
-    if (def.type === "post") { s.post = def; const L = s.layers[0]; L.max *= 1.5; L.hp *= 1.5; return { x: 9.8, y: s.i * 2 + 1 }; }
-    const hp = hpFor(def) * (def.type === "gate" ? 1.6 : 1);
-    s.layers.push({ ...def, hp, max: hp, bucket: bucketOf(def.str), warped: false });
+    // a braced post can go up first: it braces the wall in that gap now, or the first one built there later
+    if (def.type === "post") { s.post = def; if (s.layers[0]) brace(s.layers[0]); return { x: 9.8, y: s.i * 2 + 1 }; }
+    const hp = hpFor(def) * (def.type === "gate" ? 1.6 : 1), L = { ...def, hp, max: hp, bucket: bucketOf(def.str), warped: false };
+    s.layers.push(L);
+    if (s.post && s.layers[0] === L) brace(L);
     return { x: 10, y: s.i * 2 + 1 };
   }
-  // Auto place: best spot by type; a defense with no spot left becomes a wall (weaker)
+  // Auto place: best spot by type (null if there is none)
   function autoPlace(def) {
-    let ts = targets(def);
-    if (!ts.length && def.type !== "wall") { def = { ...def, type: "wall", str: def.str * 0.6 }; ts = targets(def); }
+    const ts = targets(def);
     if (!ts.length) return null;
-    if (ts[0].kind === "gap" && def.type !== "post") ts.sort((a, b) => a.s.layers.length - b.s.layers.length);
+    if (ts[0].kind === "gap") ts.sort((a, b) => def.type === "post" ? b.s.layers.length - a.s.layers.length : a.s.layers.length - b.s.layers.length);
     return placeAt(def, ts[0]);
   }
   function thud(at) { if (!at) return; const p = I.toScreen(at.x, at.y, 0); FX.emit("dust", p[0], p[1], 10); S.thud(); FX.addShake(3); }
-  function autoPlaceAll() { while (placeQ.length) thud(autoPlace(placeQ.shift())); }
+  // place the rest; a defense with no spot left waits in the yard for the raid (it goes up when a spot opens)
+  function autoPlaceAll() { while (placeQ.length) { const d = placeQ.shift(), at = autoPlace(d); if (at) thud(at); else yard.push(d); } }
   function placeClick(mx, my) {
     if (mx > 830 && my > 492) { autoPlaceAll(); startDefend(); return; }
     // tray cards
@@ -1114,7 +1117,7 @@
       else {
         for (const y of [s.i * 2, s.i * 2 + 2]) items.push({ key: 10.2 + y, draw: () => { I.drawSprite(ctx, A.gatePost(), 9.9, y - 0.2, 0); if (y === 0 || y === 10) { const q = I.toScreen(10.4, y + 0.3, 70); A.flag(ctx, q[0], q[1], SD.Hook.look("flag").col, clock); } } });
         s.layers.forEach((L, li) => items.push({ key: 10.3 + li * 0.3 + s.i * 2 + 1, draw: () => drawLayer(s, L, li) }));
-        if (s.post) items.push({ key: 9.6 + s.i * 2 + 1, draw: () => I.drawSprite(ctx, A.brace(s.post.species), 9.85, s.i * 2, 0) });
+        if (s.post) items.push({ key: 11.2 + s.i * 2 + 1, draw: () => I.drawSprite(ctx, A.brace(s.post.species), 10, s.i * 2, 0) });
       }
     }
     TOWERS.forEach(T => { if (T.out) items.push({ key: T.x + T.y + 0.5, draw: () => I.drawSprite(ctx, A.pad(), T.x, T.y, 0) }); });
@@ -1360,6 +1363,28 @@
       ctx.fillText(lock ? (R.round > G.level ? "Level " + R.round : "Needs a tool") : (R.parts ? R.boards + " bd" + Object.entries(R.parts).map(([c, n]) => " " + n + c).join("") : R.boards + " boards"), x + 46, BAR_Y + 31);
     });
   }
+  // Inventory: every defense made this wave, with its strength and where it is (waiting, or up in the fort)
+  let guestMade = [];
+  const madeList = () => made.map(d => ({ t: d.type, s: d.species, q: Math.round(d.str), r: yard.includes(d) || placeQ.includes(d) ? 1 : 0 }));
+  function drawMade() {
+    const list = guest ? guestMade : madeList(), ROW = 30, MAX = 8, x = 8;
+    const show = list.length > MAX ? list.slice(list.length - (MAX - 1)) : list, more = list.length - show.length;
+    const h = 30 + Math.max(1, show.length) * ROW + (more ? 16 : 0), y0 = 496 - h;   // sits on the grass, bottom left, grows up
+    ctx.fillStyle = "rgba(40,26,14,.78)"; A.rr(ctx, x, y0, 132, h, 10);
+    ctx.textAlign = "left"; label("Made: " + list.length, x + 66, y0 + 20, "#ffd166", 15);
+    if (!list.length) { ctx.font = "800 11px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.textAlign = "center"; ctx.fillText("Nothing yet", x + 66, y0 + 46); return; }
+    if (more) { ctx.font = "800 11px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.textAlign = "center"; ctx.fillText("+" + more + " more", x + 66, y0 + 40); }
+    show.forEach((d, i) => {
+      const y = y0 + 28 + (more ? 16 : 0) + i * ROW;
+      ctx.fillStyle = "rgba(255,247,230,.92)"; A.rr(ctx, x + 5, y, 30, ROW - 4, 6);
+      const spr = trayPic({ type: d.t, species: d.s, str: d.q }), k = Math.min(26 / spr.cv.width, (ROW - 8) / spr.cv.height);
+      ctx.drawImage(spr.cv, x + 20 - spr.cv.width * k / 2, y + (ROW - 4) / 2 - spr.cv.height * k / 2, spr.cv.width * k, spr.cv.height * k);
+      ctx.textAlign = "left"; ctx.fillStyle = "#fff"; ctx.font = '13px "Lilita One"'; ctx.fillText(SD.RECIPES[d.t].short, x + 40, y + 12);
+      ctx.font = "800 10px Nunito"; ctx.fillStyle = d.q >= 80 ? "#9be89b" : d.q >= 55 ? "#ffd166" : "#ff8a7a";
+      ctx.fillText("Str " + d.q, x + 40, y + 24);
+      ctx.fillStyle = d.r ? "#ffd166" : "#bff0c0"; ctx.textAlign = "right"; ctx.fillText(d.r ? "Ready" : "In fort", x + 127, y + 24);
+    });
+  }
   function drawHud() {
     if (phase === "title") return;
     ctx.fillStyle = "rgba(40,26,14,.82)"; ctx.fillRect(0, 0, W, 46);
@@ -1383,7 +1408,7 @@
         ctx.textAlign = "center"; label(s, 240, 32, time < 20 ? "#ff8a7a" : "#fff", Math.round(26 * pulse));
         if (streak > 1) label("Streak x" + streak, 340, 30, "#ffd166", 16);
       }
-      drawBuildBar();
+      drawBuildBar(); drawMade();
     } else if (phase === "place") {
       ctx.textAlign = "center"; label("Place your defenses", 290, 30, "#fff", 18);
     }
@@ -1598,7 +1623,7 @@
     return {
       ph: phase, time, hearts, nx: phase === "defend" ? nextIn() : 0, recipe, bin, speed, level: G.level, wave: G.wave, coins: G.coins, up: G.upgrades, lumber: lumber.length, spawn: spawnQ.length,
       pl: players.map(p => ({ x: p.x, y: p.y, face: p.face, walk: p.walk, moving: p.moving, carry: plain(p.carry), tool: p.tool, gear: p.gear, look: p.look })),
-      st, pile: pile.map(plain), yard, slots, cats, decoys, placeQ, placeSel, raiders,
+      st, pile: pile.map(plain), yard, made: madeList(), slots, cats, decoys, placeQ, placeSel, raiders,
       rocks: rocks.map(k => Object.assign({}, k, { target: null })), drying: drying.map(d => ({ b: plain(d.b), t: d.t })),
       asm: assembling && { recipe: assembling.recipe, work: assembling.work, dur: assembling.dur, blocked: assembling.blocked, boards: assembling.boards.map(plain), fast: assembling.fast.id },
       lay: layoutGame, bn: banner && { text: banner.text, sub: banner.sub }, close: closeNow && closeNow.kind, busy: SD.UI.busy(), fx: SD.Coop.takeFx()
@@ -1619,7 +1644,7 @@
       if (i === 0) Object.assign(p, { tx: q.x, ty: q.y, face: q.face, walk: q.walk, moving: q.moving });
     });
     for (const k in s.st) { const q = s.st[k]; Object.assign(stations[k], q, { board: revive(q.board), queue: q.queue.map(revive), out: q.out.map(revive) }); }
-    pile = s.pile.map(revive); yard = s.yard; slots = s.slots; cats = s.cats; decoys = s.decoys; guestNext = s.nx || 0; placeQ = s.placeQ; placeSel = s.placeSel;
+    pile = s.pile.map(revive); yard = s.yard; guestMade = s.made || []; slots = s.slots; cats = s.cats; decoys = s.decoys; guestNext = s.nx || 0; placeQ = s.placeQ; placeSel = s.placeSel;
     const old = {}; raiders.forEach(r => { old[r.id] = r; });
     raiders = s.raiders.map(r => { const o = old[r.id]; r.tx = r.x; r.ty = r.y; if (o) { r.x = o.x; r.y = o.y; } return r; });
     rocks = s.rocks; drying = s.drying.map(d => ({ b: revive(d.b), t: d.t }));
@@ -1705,7 +1730,7 @@
     stopHost: () => { remote = null; },
     endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y, i) => { const p = players[i || 0]; p.x = x; p.y = y; }, players: () => players,
     bump: (k, i) => as(players[i || 0], () => bump(k)), pickLayout, layoutQ: () => layoutGame, tool, guide: guideTarget, hook: () => ({ stats: G.stats, badges: G.badges, daily: G.daily, looks: G.looks, days: G.days }),
-    give: (type, str, species) => yard.push({ type, species: species || "pine", str, mult: 1, fastFault: null, faults: str < 70 ? ["cup"] : [], wet: false }),
+    give: (type, str, species) => { const d = { type, species: species || "pine", str, mult: 1, fastFault: null, faults: str < 70 ? ["cup"] : [], wet: false }; yard.push(d); made.push(d); },
     own: (...ids) => { ids.forEach(id => { if (!G.has(id)) G.upgrades.push(id); }); bg = null; },
     carry: (o, i) => { players[i || 0].carry = new SD.Board(o); },
     setRound: r => { G.level = r; G.wave = 1; startBuild(false); },
