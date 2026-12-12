@@ -325,12 +325,24 @@
 
   // ---------- Full screen ----------
   function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  // Full screen. A browser can block it (inside another page such as a Google Site or a preview, or by school
+  // settings): then the game opens in its own tab if it is inside another page, or says which key to press.
   function fullscreen() {
     const d = document, el = d.documentElement;
-    try {
-      if (isFull()) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-      else { const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.catch) r.catch(() => { }); }
-    } catch (e) { }
+    if (isFull()) { try { (d.exitFullscreen || d.webkitExitFullscreen).call(d); } catch (e) { } return; }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    let r = null;
+    try { if (req && (d.fullscreenEnabled !== false || d.webkitFullscreenEnabled)) r = req.call(el, { navigationUI: "hide" }); } catch (e) { r = null; }
+    const failed = () => {
+      if (isFull()) return;
+      let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
+      if (framed) {
+        const w = window.open(location.href.split("#")[0], "_blank");
+        if (w) SD.Hook.toast("Opened in its own tab", "Press Full screen there", "daily");
+        else SD.Hook.toast("Full screen is blocked here", "Open the game in its own tab", "streak");
+      } else SD.Hook.toast("Full screen is blocked", "Press the full screen key (top row) or F11", "streak");
+    };
+    if (r && r.then) r.then(() => setTimeout(failed, 400), failed); else setTimeout(failed, 400);
   }
 
   // ---------- Menu (Esc or the Menu button): pauses the game, unless you play online ----------
