@@ -214,7 +214,7 @@
       // in stock from its level, once its station is in the shop
       const list = SD.UPGRADES.filter(u => u.round <= next && (!SD.stockOk || SD.stockOk(u)));
       const lv = G.level <= 5 ? "Level " + G.level + ": " + wc.scen.name + ", Wave " + G.wave : "Endless: " + wc.scen.name + ", Wave " + G.wave;
-      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Tool store</h2><div class="row shopBtns" style="margin:0;gap:8px"><button class="big alt" id="shopHome">Home</button><button class="big alt" id="shopBook">Shop book</button><button class="big" id="shopGo">Start wave</button></div></div>
+      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Tool store</h2><div class="row shopBtns" style="margin:0;gap:8px"><button class="big alt" id="shopHome">Home</button><button class="big alt" id="shopBook">Shop book</button><button class="big alt" id="shopFort">View fort</button><button class="big" id="shopGo">Start wave</button></div></div>
         <div class="dim" style="text-align:left;margin-top:6px">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div>`;
       const dd = SD.Hook.daily();
       if (dd) body.insertAdjacentHTML("beforeend", `<div class="daily ${G.daily.done ? "done" : ""}"><b>Daily challenge</b> ${dd.text}: ${G.daily.done ? "done!" : Math.min(G.daily.n, dd.n) + " / " + dd.n + " (+" + SD.Hook.DAILY_COINS + " coins)"}${G.days.run > 1 ? '<span class="run">Day ' + G.days.run + " in a row</span>" : ""}</div>`);
@@ -241,9 +241,11 @@
         b.onclick = () => wear(l); cards.appendChild(b);
       });
       body.appendChild(cards);
-      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopHome").onclick = () => SD.goHome ? SD.goHome() : location.reload();
-      setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return true; } return false; });
+      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopFort").onclick = fort; $("shopHome").onclick = () => SD.goHome ? SD.goHome() : location.reload();
+      setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } if (e.key.toLowerCase() === "v") { fort(); return true; } if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return true; } return false; });
     }
+    // View fort: hide the store, look at the fort (the game draws it and its Back button), then come back here
+    function fort() { if (!SD.viewFort) return; show("ovShop", false); setKeys(null); SD.viewFort(() => { render(); show("ovShop", true); }); }
     function book() { SD.Book.open(G, () => { const top = body.scrollTop; render(); body.scrollTop = top; }); }
     function wear(l) {
       if (G.looks.on[l.kind] === l.id) return;

@@ -42,7 +42,7 @@
     has(id) { return this.upgrades.includes(id); }
   };
   function freshSlots() { return [0, 1, 2, 3, 4].map(i => ({ i, gap: false, layers: [], post: null })); }
-  let kept = [], sellAsk = null, craters = [], midPlace = false, wadeTip = false, made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
+  let fortView = null, info = null, kept = [], sellAsk = null, craters = [], midPlace = false, wadeTip = false, made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
   let cfg = null, placeSel = 0, endNote = null;
   let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
   let player, players = [], stations, coopStash = null, remote = null, guest = null, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
@@ -335,6 +335,7 @@
     FX.unlock();
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
     if (SD.UI.onKey(e)) return;
+    if (fortView) { if (e.key === "Escape" || e.key === "Enter" || e.key.toLowerCase() === "v") leaveFort(); return; }
     if (sellAsk != null) { const k = e.key.toLowerCase(); if (k === "y" || e.key === "Enter") sellTower(); else if (k === "n" || e.key === "Escape") { sellAsk = null; S.tick(); } return; }
     if (e.key === "Escape" || e.key.toLowerCase() === "p") { openMenu(); return; }
     if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return; }
@@ -377,7 +378,10 @@
     if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) pickLayout(i); return; }
     if (midPlace) { midClick(mx, my); return; }
     if (sellAsk != null) { sellClick(mx, my); return; }
+    info = null;
+    if (fortView) { if (inBox(mx, my, FORT_BACK)) leaveFort(); else info = inspectAt(mx, my, true); return; }
     if ((phase === "build" || phase === "place") && !(phase === "place" && placeHit(mx, my))) { const c = towerAt(mx, my); if (c) { sellAsk = c.spot; S.tick(); return; } }
+    if (phase !== "title" && my > 46 && my < 456 && !(phase === "place" && placeHit(mx, my))) { const inf = inspectAt(mx, my); if (inf) { info = inf; S.tick(); return; } }
     if (shopOn() && recipeAt(mx, my)) { const id = recipeAt(mx, my); if (recipeOpen(id)) { recipe = id; S.tick(); } return; }
     if (phase === "build" && mx > 830 && my > 492) endBuild(true);
     if (phase === "place") placeClick(mx, my);
@@ -731,6 +735,7 @@
     const def = { type: a.recipe, species, str: Math.max(5, str2), mult: a.fast.mult(hard, drill), fastFault: a.fast.fault(hard, drill), faults, wet: a.boards.some(b => b.wet) };
     yard.push(def); made.push(def);
     if (phase === "defend") offerPlace();
+    if (phase === "defend" && yard.includes(def)) { const q = I.toScreen(ST.assembly.x + 3, ST.assembly.y + 2, 60); FX.float("Fort is full. It waits for a spot.", q[0], q[1], "#ffd166", 16); }
     G.mastery.A++;
     if (drill || G.has("brad") || G.has("jig")) roundStats.power = true;
     hev("built", { str: def.str, glue: !!a.fast.glue, screw: a.fast.kind === "screw" });
@@ -761,6 +766,8 @@
     const w = SD.RECIPES[def.type].where, out = [];
     if (w === "gap") for (const s of laneSlots()) {
       if (def.type === "post" ? !s.post : s.layers.length < 3) { const p = I.toScreen(10.3, s.i * 2 + 1, 34); out.push({ kind: "gap", s, x: p[0], y: p[1] }); }
+      // a full gap: the new one can take the place of its most damaged wall (if the new one is stronger than what is left of it)
+      else if (def.type !== "post") { const old = worstLayer(s); if (old && hpFor(def) * (def.type === "gate" ? 1.6 : 1) > old.hp) { const p = I.toScreen(10.3, s.i * 2 + 1, 34); out.push({ kind: "gap", s, swap: old, x: p[0], y: p[1] }); } }
     }
     // a tower spot: empty, or the same kind below level 3 (placing it there levels it up)
     if (w === "tower") TOWERS.forEach((T, i) => {
@@ -788,6 +795,7 @@
     // a braced post can go up first: it braces the wall in that gap now, or the first one built there later
     if (def.type === "post") { s.post = def; if (s.layers[0]) brace(s.layers[0]); return { x: 9.8, y: s.i * 2 + 1 }; }
     const hp = hpFor(def) * (def.type === "gate" ? 1.6 : 1), L = { ...def, hp, max: hp, bucket: bucketOf(def.str), warped: false };
+    if (t.swap && s.layers.includes(t.swap)) { s.layers.splice(s.layers.indexOf(t.swap), 1); if (s.post && s.layers[0]) brace(s.layers[0]); }
     s.layers.push(L);
     if (s.post && s.layers[0] === L) brace(L);
     return { x: 10, y: s.i * 2 + 1 };
@@ -817,6 +825,47 @@
     const def = placeQ[placeSel]; if (mx > 830 && my > 492) return true;
     if (my > 456) return true;
     return !!(def && targets(def).some(t => Math.hypot(wx(mx) - t.x, wy(my) - t.y) < 34));
+  }
+  // View fort (from the store): the camera goes to the fort, click a defense to see it, Back (Esc) returns to the store
+  const FORT_BACK = [380, 54, 200, 36];
+  SD.viewFort = back => { cfg = SG.waveCfg(G.level, G.wave); slots.forEach((s, i) => { s.gap = GAP_ORDER.indexOf(i) < cfg.gaps; }); fortView = back; info = null; pan.x = 0; pan.y = 0; S.tick(); };
+  function leaveFort() { const back = fortView; fortView = null; info = null; pan.x = 0; pan.y = 0; S.tick(); if (back) back(); }
+  function drawFortView() {
+    ctx.fillStyle = "#3c8dd6"; A.rr(ctx, ...FORT_BACK, 10); label("Back to store (Esc)", FORT_BACK[0] + 100, FORT_BACK[1] + 24, "#fff", 16);
+    ctx.fillStyle = "rgba(40,26,14,.78)"; ctx.fillRect(0, 510, W, 30);
+    ctx.textAlign = "center"; ctx.font = "800 13px Nunito"; ctx.fillStyle = "#fff7e6";
+    ctx.fillText("Click a wall, tower or decoy to see how strong it is. Drag to look around.", W / 2, 530);
+  }
+  // Click a defense to see its health or level (any time but the start screen; towers only in View fort, else they offer a sale)
+  const pct = o => Math.max(0, Math.round(100 * o.hp / o.max));
+  function inspectAt(mx, my, towersToo) {
+    const X = wx(mx), Y = wy(my), near = (p, r) => Math.hypot(X - p[0], Y - p[1]) < r;
+    if (towersToo) { const c = towerAt(mx, my); if (c) {
+      const lv = c.lv || 1, name = SD.RECIPES[c.kind] ? SD.RECIPES[c.kind].short : c.kind;
+      return { mx, my, t: 0, title: name + ", Level " + lv, lines: [{ text: "Strength " + Math.round(c.q) }, { text: lv < 3 ? "Add a " + name.toLowerCase() + " here for Level " + (lv + 1) + "." : c.kind === "catapult" ? "Top level: rocks leave craters." : "Top level: bolts hit two." }] };
+    } }
+    for (const d of decoys) if (near(I.toScreen(13.6, d.slot * 2 + 1, 20), 34)) return { mx, my, t: 0, title: "Decoy", lines: [{ text: "Health " + pct(d) + "%", bar: d.hp / d.max }] };
+    for (const sl of slots) {
+      if (!sl.gap || !near(I.toScreen(10.2, sl.i * 2 + 1, 24), 40)) continue;
+      const lines = sl.layers.map((L, i) => ({ text: (SD.RECIPES[L.type] ? SD.RECIPES[L.type].short : "Wall") + " " + (i + 1) + ": " + pct(L) + "%", bar: L.hp / L.max }));
+      if (sl.post) lines.push({ text: "Braced post: stops ladders" });
+      if (!sl.layers.length) lines.push({ text: "Empty. Build a wall for it." });
+      else if (sl.layers.length < 3) lines.push({ text: "Room for " + (3 - sl.layers.length) + " more" });
+      return { mx, my, t: 0, title: sl.layers.length ? "Wall (" + sl.layers.length + " of 3)" : "Gap", lines };
+    }
+    return null;
+  }
+  function drawInfo(dt) {
+    if (!info) return; info.t += dt; if (info.t > 6) { info = null; return; }
+    const w = 230, h = 34 + info.lines.length * 22, x = Math.max(8, Math.min(W - w - 8, info.mx + 16)), y = Math.max(52, Math.min(H - h - 8, info.my - h / 2));
+    ctx.globalAlpha = Math.min(1, (6 - info.t) * 2);
+    ctx.fillStyle = "rgba(255,247,230,.97)"; A.rr(ctx, x, y, w, h, 10); ctx.strokeStyle = "#c9a46a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.stroke();
+    ctx.textAlign = "left"; ctx.fillStyle = "#3b2a1e"; ctx.font = "18px 'Lilita One'"; ctx.fillText(info.title, x + 12, y + 24);
+    info.lines.forEach((l, i) => {
+      const ly = y + 46 + i * 22; ctx.font = "800 13px Nunito"; ctx.fillStyle = "#3b2a1e"; ctx.fillText(l.text, x + 12, ly);
+      if (l.bar != null) { const f = Math.max(0, Math.min(1, l.bar)); ctx.fillStyle = "rgba(60,40,20,.2)"; ctx.fillRect(x + 150, ly - 9, 68, 9); ctx.fillStyle = f > 0.6 ? "#3ab54a" : f > 0.3 ? "#f2b632" : "#d9483b"; ctx.fillRect(x + 150, ly - 9, 68 * f, 9); }
+    });
+    ctx.globalAlpha = 1;
   }
   const SELL_BOX = [330, 190, 300, 150], SELL_YES = [350, 286, 120, 38], SELL_NO = [490, 286, 120, 38];
   const inBox = (mx, my, b) => mx > b[0] && mx < b[0] + b[2] && my > b[1] && my < b[1] + b[3];
@@ -1649,6 +1698,7 @@
       ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(t.x, t.y, 26 * b, 13 * b, 0, 0, 7); ctx.stroke();
       ctx.strokeStyle = "rgba(60,40,20,.6)"; ctx.lineWidth = 1.5; ctx.stroke();
       if (t.up) { ctx.textAlign = "center"; label("Level " + t.up, t.x, t.y - 18, "#ffd166", 14); }
+      if (t.swap) { ctx.textAlign = "center"; label("Replace " + Math.round(100 * t.swap.hp / t.swap.max) + "%", t.x, t.y - 18, "#ffd166", 14); }
     }
   }
   function gearRow() {
@@ -1712,6 +1762,8 @@
     ctx.restore();
     if (cfg.scen.rain && phase !== "shop") SG.rain(ctx, clock);
     drawHud(); drawClose(); drawBanner(dt);
+    if (fortView) drawFortView();
+    drawInfo(dt);
     if (sellAsk != null) drawSellBox(); // on top of the banner
     if (layoutGame) drawLayoutGame(); SD.Hook.drawToasts(dt);
     requestAnimationFrame(frame);
@@ -1723,12 +1775,12 @@
   // While placing and during the raid, drag the map or scroll to look around (pan, kept inside PAN)
   const pan = { x: 0, y: 0 }, PAN = { x0: -100, x1: 120, y0: -40, y1: 110 };
   let drag = null;
-  const canPan = () => phase === "build" || phase === "place" || phase === "defend";
+  const canPan = () => !!fortView || phase === "build" || phase === "place" || phase === "defend";
   function panBy(dx, dy) {
     pan.x = Math.max(PAN.x0, Math.min(PAN.x1, pan.x + dx)); pan.y = Math.max(PAN.y0, Math.min(PAN.y1, pan.y + dy));
   }
   function moveCam(dt) {
-    const b = phase === "place" ? FORT_CAM : phase === "defend" ? RAID_CAM : SHOP_CAM, on = canPan();
+    const b = phase === "place" || fortView ? FORT_CAM : phase === "defend" ? RAID_CAM : SHOP_CAM, on = canPan();
     const t = { x: b.x + (on ? pan.x : 0), y: b.y + (on ? pan.y : 0), z: b.z }, k = Math.min(1, dt * (drag && drag.on ? 14 : 3.5));
     cam.x += (t.x - cam.x) * k; cam.y += (t.y - cam.y) * k; cam.z += (t.z - cam.z) * k;
     if (Math.abs(t.x - cam.x) < 0.5 && Math.abs(t.y - cam.y) < 0.5 && Math.abs(t.z - cam.z) < 0.002) { cam.x = t.x; cam.y = t.y; cam.z = t.z; }
@@ -1847,6 +1899,8 @@
     if (midPlace) { SD.Coop.send("in", { mid: [Math.round(mx), Math.round(my), Math.round(wx(mx)), Math.round(wy(my))] }); return; }
     if (sellAsk != null) { sellClick(mx, my); return; }
     if ((phase === "build" || phase === "place") && !(phase === "place" && placeHit(mx, my))) { const c = towerAt(mx, my); if (c) { sellAsk = c.spot; S.tick(); return; } }
+    info = null;
+    if (phase !== "title" && my > 46 && my < 456 && !(phase === "place" && placeHit(mx, my))) { const inf = inspectAt(mx, my); if (inf) { info = inf; S.tick(); return; } }
     if (shopOn() && recipeAt(mx, my)) { SD.Coop.send("in", { recipe: recipeAt(mx, my) }); return; }
     if ((phase === "build" || phase === "place") && mx > 836 && my > 492) SD.Coop.send("in", { raid: 1 });
     if (phase === "place" && mx > 690 && mx < 826 && my > 492) SD.Coop.send("in", { auto: 1 });
