@@ -39,7 +39,7 @@
     { id: "sweep", text: "Sweep up 5 times", stat: "sweep", n: 5, from: 3 },
     { id: "gear", text: "Gear on fast, 3 rounds", stat: "quickGear", n: 3, from: 4 }
   ];
-  const DAILY_COINS = 40;
+  const DAILY_COINS = 15;
 
   // Looks: bought with coins in the store's Looks shelf, then worn
   const LOOKS = [
@@ -78,7 +78,7 @@
       const gap = G.days.last ? dayNum(t) - dayNum(G.days.last) : 99;
       G.days.run = gap === 1 ? G.days.run + 1 : 1; G.days.last = t;
       G.stats.dayRun = G.days.run;
-      if (G.days.run > 1) { const bonus = Math.min(G.days.run, 7) * 5; G.coins += bonus; toast("Day " + G.days.run + " in a row!", "+" + bonus + " coins", "streak"); }
+      if (G.days.run > 1) { const bonus = Math.min(G.days.run, 7) * 2; G.coins += bonus; toast("Day " + G.days.run + " in a row!", "+" + bonus + " coins", "streak"); }
     }
     if (!G.daily || G.daily.date !== t) {
       const pickN = dayNum(t) % DAILY.length;

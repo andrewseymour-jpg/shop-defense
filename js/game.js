@@ -358,7 +358,7 @@
     drag = { x: e.clientX, y: e.clientY, on: false };
     if (mx > MENU_X && my < 46) { openMenu(); return; }
     if (mx > FULL_X && mx < FULL_X + 42 && my < 46) { SD.UI.fullscreen(); return; }
-    if (phase !== "title" && mx > LB_X && mx < LB_X + 42 && my < 46) { openBoard(); return; }
+    if (phase !== "title" && mx > LB_X && mx < LB_X + LB_W && my < 46) { openBoard(); return; }
     if (guest) { guestClick(mx, my); return; }
     if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) pickLayout(i); return; }
     if (shopOn() && recipeAt(mx, my)) { const id = recipeAt(mx, my); if (recipeOpen(id)) { recipe = id; S.tick(); } return; }
@@ -484,7 +484,7 @@
       pile.push(c); player.carry = null; S.drop();
       const ev = c.evaluate(), p = stPos(k, 60);
       G.lvl.q.push(ev.q); hev("board", { q: ev.q });
-      if (ev.q >= 90) { streak++; roundStats.clean++; addCoins(2 + Math.min(streak, 5), p[0], p[1]); FX.float(streak > 1 ? "Clean! x" + streak : "Clean!", p[0], p[1] - 20, "#ffd166", 24); S.clean(); hev("clean", { streak }); if (streak >= 5) FX.confetti(14); }
+      if (ev.q >= 90) { streak++; roundStats.clean++; if (streak % 3 === 0) addCoins(1, p[0], p[1]); /* a coin for every 3 clean boards in a row */ FX.float(streak > 1 ? "Clean! x" + streak : "Clean!", p[0], p[1] - 20, "#ffd166", 24); S.clean(); hev("clean", { streak }); if (streak >= 5) FX.confetti(14); }
       else { streak = 0; FX.float("Quality " + ev.q, p[0], p[1] - 20, ev.q >= 70 ? "#fff" : "#ff8a7a"); }
       checkAssembly(); return;
     }
@@ -728,7 +728,7 @@
 
   function endBuild(early) {
     if (phase !== "build") return;
-    if (early && time > 5) { const b = Math.floor(time / 5); roundStats.early = b; G.coins += b; }
+    if (early && time > 5) { const b = Math.floor(time / 15); roundStats.early = b; G.coins += b; }
     layoutGame = null;
     // building goes on during the raid, so players keep what they hold
     phase = "place"; placeQ = yard.splice(0); placeSel = 0;
@@ -1009,7 +1009,7 @@
     phase = "summary";
     let standing = 0, close = 0;
     for (const s of slots) for (const L of s.layers) { standing++; if (L.hp < L.max * 0.15) close++; }
-    const standCoins = lost ? 0 : standing * 10;
+    const standCoins = lost ? 0 : standing * 3;
     G.coins += standCoins;
     const stars = lost ? 0 : hearts === 3 && roundStats.broke === 0 ? 3 : hearts === 3 ? 2 : 1;
     const lines = [["Enemies stopped", roundStats.stopped], ["Defenses standing", standing + (lost ? "" : "  (+" + standCoins + ")")], ["Clean boards", roundStats.clean]];
@@ -1334,7 +1334,7 @@
     }
   }
 
-  const RW = 112, RX = (W - 6 * RW) / 2, BAR_Y = 50, BAR_H = 38, MENU_X = 908, FULL_X = 862, LB_X = 414;
+  const RW = 112, RX = (W - 6 * RW) / 2, BAR_Y = 50, BAR_H = 38, MENU_X = 908, FULL_X = 862, LB_X = 414, LB_W = 118;
   // The build bar under the header: what the next board goes toward, keys 1 to 6, each with a small picture
   const recipeAt = (mx, my) => my >= BAR_Y && my <= BAR_Y + BAR_H && mx >= RX && mx < RX + 6 * RW ? Object.keys(SD.RECIPES)[Math.floor((mx - RX) / RW)] || null : null;
   function drawBuildBar() {
@@ -1385,15 +1385,15 @@
       }
       drawBuildBar();
     } else if (phase === "place") {
-      ctx.textAlign = "center"; label("Place your defenses", 360, 30, "#fff", 20);
+      ctx.textAlign = "center"; label("Place your defenses", 290, 30, "#fff", 18);
     }
     // Leaderboard (trophy)
-    ctx.fillStyle = "rgba(255,255,255,.18)"; A.rr(ctx, LB_X, 5, 42, 36, 8);
-    { const tx = LB_X + 21; ctx.fillStyle = "#ffd166"; ctx.strokeStyle = "#7a5212"; ctx.lineWidth = 1.5;
+    ctx.fillStyle = "rgba(255,255,255,.18)"; A.rr(ctx, LB_X, 5, LB_W, 36, 8);
+    { const tx = LB_X + 19; ctx.fillStyle = "#ffd166"; ctx.strokeStyle = "#7a5212"; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(tx - 9, 9); ctx.lineTo(tx + 9, 9); ctx.lineTo(tx + 7, 20); ctx.quadraticCurveTo(tx, 26, tx - 7, 20); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(tx - 9, 14, 4, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke(); ctx.beginPath(); ctx.arc(tx + 9, 14, 4, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
       ctx.fillStyle = "#ffd166"; ctx.fillRect(tx - 2, 24, 4, 4); ctx.fillRect(tx - 6, 28, 12, 3);
-      ctx.font = "800 10px Nunito"; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText("L", tx, 39); }
+      label("Leaderboard", LB_X + 76, 25, "#fff", 14); ctx.font = "800 10px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.fillText("L", LB_X + 76, 38); }
     // Full screen and menu buttons, top right
     ctx.fillStyle = "rgba(255,255,255,.18)"; A.rr(ctx, FULL_X, 5, 42, 36, 8); A.rr(ctx, MENU_X, 5, W - MENU_X - 6, 36, 8);
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.beginPath();
