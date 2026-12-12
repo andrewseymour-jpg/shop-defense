@@ -42,7 +42,7 @@
     has(id) { return this.upgrades.includes(id); }
   };
   function freshSlots() { return [0, 1, 2, 3, 4].map(i => ({ i, gap: false, layers: [], post: null })); }
-  let sellAsk = null, craters = [], midPlace = false, wadeTip = false, made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
+  let kept = [], sellAsk = null, craters = [], midPlace = false, wadeTip = false, made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
   let cfg = null, placeSel = 0, endNote = null;
   let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
   let player, players = [], stations, coopStash = null, remote = null, guest = null, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
@@ -61,11 +61,11 @@
     } catch (e) { return false; }
   }
   // The fort lasts: walls, posts, gates, decoys and towers stay up across waves and levels (and saves) until broken
-  const fortData = () => ({ slots: slots.map(x => ({ i: x.i, layers: x.layers, post: x.post })), cats, decoys });
+  const fortData = () => ({ slots: slots.map(x => ({ i: x.i, layers: x.layers, post: x.post })), cats, decoys, kept });
   function fortIn(f) {
     if (!f || !f.slots) return;
     slots = freshSlots(); f.slots.forEach(x => { const t = slots[x.i]; if (t) { t.layers = x.layers || []; t.post = x.post || null; } });
-    cats = (f.cats || []).map(c => Object.assign({ lv: 1 }, c)); decoys = f.decoys || [];
+    cats = (f.cats || []).map(c => Object.assign({ lv: 1 }, c)); decoys = f.decoys || []; kept = f.kept || [];
   }
   // Quick game: endless waves from a chosen level. The Career's own level and wave wait in careerStash
   // (and are what gets saved), so a quick game never moves the Career on. Playing with a friend is always a quick game.
@@ -73,7 +73,7 @@
   function enterQuick(l) {
     if (!careerStash) careerStash = { level: G.level, wave: G.wave, lvl: G.lvl, fort: JSON.parse(JSON.stringify(fortData())) };
     G.level = l || 1; G.wave = 1; G.lvl = { stars: [], q: [] };
-    slots = freshSlots(); cats = []; decoys = []; yard = [];
+    slots = freshSlots(); cats = []; decoys = []; yard = []; kept = [];
   }
   function saveData() {
     const d = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best, mastery: G.mastery, stats: G.stats, badges: G.badges, looks: G.looks, days: G.days, daily: G.daily };
@@ -193,7 +193,7 @@
   function newGame() {
     stations = {}; for (const k in ST) stations[k] = { board: null, queue: [], out: [], work: 0, done: false, stall: 0, cd: 0, dust: 0 };
     players = [makePlayer(0)]; player = players[0];
-    slots = freshSlots(); cats = []; yard = []; lumber = []; pile = []; drying = []; decoys = [];
+    slots = freshSlots(); cats = []; yard = []; kept = []; lumber = []; pile = []; drying = []; decoys = [];
   }
   // the store stocks a tool once its station is in the shop (for the wave about to start)
   SD.stockOk = u => !u.st || !ST[u.st] || open(u.st);
@@ -218,7 +218,7 @@
     if (G.level === 1 && G.wave === 1 && firstBoard && !retry) { player.carry = new SD.Board({}); firstBoard = false; }
     roundStats = { stopped: 0, broke: 0, clean: 0, close: 0, early: 0, patched: 0, power: false, t0: performance.now(), gear: false };
     roundStartCoins = G.coins;
-    snapshot = JSON.stringify({ slots, cats: cats.map(c => ({ ...c })), yard, decoys });
+    snapshot = JSON.stringify({ slots, cats: cats.map(c => ({ ...c })), yard, decoys, kept });
     if (!SD.RECIPES[recipe] || !recipeOpen(recipe)) recipe = "wall";
     bg = null;
     SD.OPEN = openSteps();
@@ -347,6 +347,7 @@
       const n = parseInt(e.key, 10); if (n >= 1 && n <= 4) pickLayout(n - 1);
     } else if (midPlace) {
       if (e.key === "Enter") midAuto();
+      if (e.key.toLowerCase() === "k") midKeep();
       if (e.key === "Tab") { e.preventDefault(); if (placeQ.length) placeSel = (placeSel + 1) % placeQ.length; S.tick(); }
     } else if (shopOn()) {
       const n = parseInt(e.key, 10);
@@ -355,7 +356,8 @@
       if (e.key === "Enter" && phase === "build") endBuild(true);
       if (phase === "defend" && e.key.toLowerCase() === "x") setSpeed(nextSpeed());
     } else if (phase === "place") {
-      if (e.key === "Enter") { autoPlaceAll(); startDefend(); }
+      if (e.key === "Enter") raidNow();
+      if (e.key.toLowerCase() === "a") autoPlaceAll();
       if (e.key === "Tab") { e.preventDefault(); if (placeQ.length) placeSel = (placeSel + 1) % placeQ.length; S.tick(); }
     }
     if (e.key.toLowerCase() === "m") FX.toggleMute();
@@ -745,7 +747,7 @@
     if (early && time > 5) { const b = Math.floor(time / 15); roundStats.early = b; G.coins += b; }
     layoutGame = null;
     // building goes on during the raid, so players keep what they hold
-    phase = "place"; placeQ = yard.splice(0); placeSel = 0;
+    phase = "place"; placeQ = kept.splice(0).concat(yard.splice(0)); placeSel = 0; // kept ones from earlier waves come first
     if (!placeQ.length) startDefend();
   }
 
@@ -800,7 +802,11 @@
   }
   function thud(at) { if (!at) return; const p = I.toScreen(at.x, at.y, 0); FX.emit("dust", p[0], p[1], 10); S.thud(); FX.addShake(3); }
   // place the rest; a defense with no spot left waits in the yard for the raid (it goes up when a spot opens)
-  function autoPlaceAll() { while (placeQ.length) { const d = placeQ.shift(), at = autoPlace(d); if (at) thud(at); else yard.push(d); } }
+  // "Place for me": fill the spots; one with no spot left stays in the tray (and is kept if you start the raid)
+  function autoPlaceAll() { const rest = []; while (placeQ.length) { const d = placeQ.shift(), at = autoPlace(d); if (at) thud(at); else rest.push(d); } placeQ = rest; placeSel = 0; S.tick(); }
+  // Starting the raid never places anything: what is still in the tray is kept for a later wave (and saved with the fort)
+  function keepRest() { for (const d of placeQ) { d.kept = true; kept.push(d); } placeQ = []; placeSel = 0; }
+  function raidNow() { keepRest(); startDefend(); }
   // Selling a tower (between raids, or while placing): a few coins back and the spot is empty again.
   // Whatever goes there next starts at level 1.
   const sellPrice = c => 2 + 2 * (c.lv || 1);
@@ -819,6 +825,8 @@
     else if (inBox(mx, my, SELL_NO) || !inBox(mx, my, SELL_BOX)) { sellAsk = null; S.tick(); }
   }
   function sellTower() {
+    // an online friend asks the host, who sells it for both
+    if (guest) { if (sellAsk != null) SD.Coop.send("in", { sell: sellAsk }); sellAsk = null; S.tick(); return; }
     const c = cats.find(c => c.spot === sellAsk); sellAsk = null;
     if (!c) return;
     const n = sellPrice(c), T = TOWERS[c.spot], p = I.toScreen(T.x + 1, T.y + 1, 60);
@@ -837,7 +845,8 @@
     label("Sell (Y)", SELL_YES[0] + 60, SELL_YES[1] + 25, "#fff", 16); label("Keep (N)", SELL_NO[0] + 60, SELL_NO[1] + 25, "#fff", 16);
   }
   function placeClick(mx, my) {
-    if (mx > 830 && my > 492) { autoPlaceAll(); startDefend(); return; }
+    if (mx > 836 && my > 492) { raidNow(); return; }
+    if (mx > 690 && mx < 826 && my > 492) { autoPlaceAll(); return; }
     // tray cards
     for (let i = 0; i < placeQ.length; i++) { const x = 16 + i * 66; if (mx > x && mx < x + 62 && my > 462 && my < 530) { placeSel = i; S.tick(); return; } }
     const def = placeQ[placeSel]; if (!def) return;
@@ -946,6 +955,8 @@
     placeSel = Math.min(placeSel, Math.max(0, placeQ.length - 1));
     if (!placeQ.length) midDone();
   }
+  // Keep the new ones for a later wave: the raid goes on
+  function midKeep() { for (const d of placeQ) { d.kept = true; kept.push(d); } placeQ = []; midDone(); }
   function midAuto() {
     while (placeQ.length) { const d = placeQ.shift(), at = autoPlace(d); if (at) thud(at); else yard.push(d); }
     midDone();
@@ -953,6 +964,7 @@
   // tray card, the button, or a yellow spot (screen px); used by the host's own clicks and the friend's
   function midClick(mx, my) {
     if (mx > 800 && my > 492) { midAuto(); return; }
+    if (mx > 640 && mx < 790 && my > 492) { midKeep(); return; }
     for (let i = 0; i < placeQ.length; i++) { const x = 16 + i * 66; if (mx > x && mx < x + 62 && my > 462 && my < 530) { placeSel = i; S.tick(); return; } }
     const def = placeQ[placeSel]; if (!def) return;
     const t = targets(def).find(t => Math.hypot(wx(mx) - t.x, wy(my) - t.y) < 34);
@@ -1163,7 +1175,7 @@
     if (!lost) { FX.confetti(goal && goal.pass ? 120 : stars === 3 ? 70 : 35); S[goal && goal.pass ? "fanfare" : "cheer"](); }
     const daily = SD.Hook.daily(), dl = daily && { text: daily.text, n: Math.min(G.daily.n, daily.n), of: daily.n, done: G.daily.done, coins: SD.Hook.DAILY_COINS };
     setTimeout(() => SD.UI.summary({ title: title || (lost ? "They got in!" : levelName() + ", Wave " + (G.level > 5 ? G.wave - 1 : G.wave === 1 ? SG.WAVES_PER_LEVEL : G.wave - 1) + " held!"), lost, stars, lines, note, goal, daily: dl }, () => {
-      if (lost) { const sn = JSON.parse(snapshot); slots = sn.slots; cats = sn.cats; yard = sn.yard; decoys = sn.decoys; startBuild(true); return; }
+      if (lost) { const sn = JSON.parse(snapshot); slots = sn.slots; cats = sn.cats; yard = sn.yard; decoys = sn.decoys; kept = sn.kept || []; startBuild(true); return; }
       phase = "shop";
       SD.UI.shop(G, () => startBuild(false));
     }), 700);
@@ -1375,7 +1387,8 @@
     if (shopOn()) {
       const n = SD.RECIPES[recipe].boards, p = stPos("assembly", 64);
       label(SD.RECIPES[recipe].short + " " + pile.length + "/" + n, p[0] + 44, p[1] + 26, "#fff");
-      if (yard.length) { const q = I.toScreen(ST.assembly.x + 3.1, ST.assembly.y + 2.2, 0); yard.forEach((d, i) => { ctx.fillStyle = A.SPEC[d.species]; ctx.fillRect(q[0] - 30 + i * 9, q[1] - 26 - (i % 2) * 4, 7, 24); }); label("Ready: " + yard.length, q[0], q[1] + 14, "#fff"); }
+      const wait = yard.concat(kept); // ready and kept defenses stand by the assembly table
+      if (wait.length) { const q = I.toScreen(ST.assembly.x + 3.1, ST.assembly.y + 2.2, 0); wait.slice(0, 8).forEach((d, i) => { ctx.fillStyle = A.SPEC[d.species]; ctx.fillRect(q[0] - 30 + i * 9, q[1] - 26 - (i % 2) * 4, 7, 24); }); label((yard.length ? "Ready: " + yard.length : "") + (yard.length && kept.length ? ", " : "") + (kept.length ? "Kept: " + kept.length : ""), q[0], q[1] + 14, "#fff"); }
       if (G.has("dc") || G.has("cyclone")) {
         const q = stPos("dust", 118); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(q[0] - 18, q[1], 36, 6);
         ctx.fillStyle = bin >= 1 ? "#ff6b5b" : bin > 0.7 ? "#f2b632" : "#8fd3ff"; ctx.fillRect(q[0] - 18, q[1], 36 * bin, 6);
@@ -1499,7 +1512,7 @@
   }
   // Inventory: every defense made this wave, with its strength and where it is (waiting, or up in the fort)
   let guestMade = [];
-  const madeList = () => made.map(d => ({ t: d.type, s: d.species, q: Math.round(d.str), r: yard.includes(d) || placeQ.includes(d) ? 1 : 0 }));
+  const madeList = () => made.map(d => ({ t: d.type, s: d.species, q: Math.round(d.str), r: yard.includes(d) || placeQ.includes(d) || kept.includes(d) ? 1 : 0 }));
   function drawMade() {
     const list = guest ? guestMade : madeList(), ROW = 30, MAX = 8, x = 8;
     const show = list.length > MAX ? list.slice(list.length - (MAX - 1)) : list, more = list.length - show.length;
@@ -1562,7 +1575,7 @@
     ctx.fillStyle = "#fff"; for (let i = 0; i < 3; i++) ctx.fillRect(MENU_X + 15, 12 + i * 7, 16, 3);
     ctx.font = "800 10px Nunito"; ctx.textAlign = "center"; ctx.fillText("F", fx, 38); ctx.fillText("Esc", MENU_X + 23, 38);
     if (paused) { ctx.fillStyle = "rgba(20,14,8,.35)"; ctx.fillRect(0, 46, W, H - 46); }
-    if (phase === "defend") {
+    if (phase === "defend" && !midPlace) {
       ctx.fillStyle = "rgba(40,26,14,.72)"; ctx.fillRect(0, twoOn() && owned("safety") ? 500 : 514, SPX - 14, 40);
       ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "#fff7e6";
       ctx.fillText(yard.length ? "Fort is full. Ready defenses wait for a spot to open." : "Keep building! The raid stops so you can place each new defense.", 12, 528);
@@ -1577,7 +1590,6 @@
     }
     if (phase === "place" || midPlace) drawPlaceTray();
     if (phase === "defend" && !midPlace) speedButtons();
-    if (sellAsk != null) drawSellBox();
   }
   function speedButtons() {
     ctx.fillStyle = "rgba(40,26,14,.72)"; A.rr(ctx, SPX - 8, 490, W - SPX + 2, 46, 10);
@@ -1614,17 +1626,21 @@
       ctx.drawImage(spr.cv, x + 31 - spr.cv.width * k / 2, 468, spr.cv.width * k, spr.cv.height * k);
       ctx.fillStyle = "#3b2a1e"; ctx.font = "800 10px Nunito"; ctx.textAlign = "center";
       ctx.fillText(SD.RECIPES[d.type].short, x + 31, 518); ctx.fillText("Str " + Math.round(d.str), x + 31, 528);
+      if (d.kept) { ctx.fillStyle = "#3c8dd6"; A.rr(ctx, x + 12, 456, 38, 13, 6); ctx.fillStyle = "#fff"; ctx.font = "800 9px Nunito"; ctx.fillText("Kept", x + 31, 466); }
     });
     if (midPlace) {
       ctx.fillStyle = "#3ab54a"; A.rr(ctx, 800, 498, 150, 34, 9); label("Place for me (Enter)", 875, 521, "#fff", 15);
+      ctx.fillStyle = "#3c8dd6"; A.rr(ctx, 640, 498, 150, 34, 9); label("Keep for later (K)", 715, 521, "#fff", 15);
       ctx.textAlign = "center"; label(placeQ.length > 1 ? "New defenses ready! Click a yellow spot." : "New defense ready! Click a yellow spot.", W / 2, 440, "#ffd166", 20);
       ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "#fff";
-      ctx.fillText("The raid waits for you. Tab: next.", 450, 478);
+      ctx.fillText("The raid waits for you. Tab: next.", 640, 478);
       return;
     }
     ctx.fillStyle = "#d9483b"; A.rr(ctx, 836, 498, 114, 34, 9); label("Raid! (Enter)", 893, 521, "#fff", 16);
+    ctx.fillStyle = "#3ab54a"; A.rr(ctx, 690, 498, 136, 34, 9); label("Place for me (A)", 758, 521, "#fff", 15);
+    ctx.textAlign = "center"; label("Click a defense, then a yellow spot. What you don't place is kept for later.", W / 2, 444, "#fff", 15);
     ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "#fff";
-    ctx.fillText("Click a defense, then a yellow spot. Click a tower to sell it. Enter: raid.", 450, 478);
+    ctx.fillText("Click a tower to sell it.", 690, 478);
   }
   function drawTargets() {
     const def = placeQ[placeSel]; if (!def) return;
@@ -1696,6 +1712,7 @@
     ctx.restore();
     if (cfg.scen.rain && phase !== "shop") SG.rain(ctx, clock);
     drawHud(); drawClose(); drawBanner(dt);
+    if (sellAsk != null) drawSellBox(); // on top of the banner
     if (layoutGame) drawLayoutGame(); SD.Hook.drawToasts(dt);
     requestAnimationFrame(frame);
   }
@@ -1734,7 +1751,7 @@
 
   function fit() {
     const k = Math.min(innerWidth / 990, innerHeight / 570, 2);
-    document.getElementById("stage").style.transform = `scale(${k})`;
+    document.getElementById("stage").style.transform = `translate(-50%, -50%) scale(${k})`; // centred even when the screen is narrower than 960 px
   }
   addEventListener("resize", fit); fit();
 
@@ -1768,7 +1785,7 @@
     return {
       ph: phase, time, hearts, nx: phase === "defend" ? nextIn() : 0, recipe, bin, speed, level: G.level, wave: G.wave, coins: G.coins, up: G.upgrades, lumber: lumber.length, spawn: spawnQ.length,
       pl: players.map(p => ({ x: p.x, y: p.y, face: p.face, walk: p.walk, moving: p.moving, carry: plain(p.carry), tool: p.tool, gear: p.gear, look: p.look })),
-      st, pile: pile.map(plain), yard, made: madeList(), slots, cats, decoys, placeQ, placeSel, raiders,
+      st, pile: pile.map(plain), yard, kept, made: madeList(), slots, cats, decoys, placeQ, placeSel, raiders,
       rocks: rocks.map(k => Object.assign({}, k, { target: null })), drying: drying.map(d => ({ b: plain(d.b), t: d.t })),
       asm: assembling && { recipe: assembling.recipe, work: assembling.work, dur: assembling.dur, blocked: assembling.blocked, boards: assembling.boards.map(plain), fast: assembling.fast.id },
       lay: layoutGame, mp: midPlace, cr: craters, bn: banner && { text: banner.text, sub: banner.sub }, close: closeNow && closeNow.kind, busy: SD.UI.busy(), fx: SD.Coop.takeFx()
@@ -1789,7 +1806,7 @@
       if (i === 0) Object.assign(p, { tx: q.x, ty: q.y, face: q.face, walk: q.walk, moving: q.moving });
     });
     for (const k in s.st) { const q = s.st[k]; Object.assign(stations[k], q, { board: revive(q.board), queue: q.queue.map(revive), out: q.out.map(revive) }); }
-    pile = s.pile.map(revive); yard = s.yard; guestMade = s.made || []; slots = s.slots; cats = s.cats; decoys = s.decoys; guestNext = s.nx || 0; placeQ = s.placeQ; placeSel = s.placeSel;
+    pile = s.pile.map(revive); yard = s.yard; kept = s.kept || []; guestMade = s.made || []; slots = s.slots; cats = s.cats; decoys = s.decoys; guestNext = s.nx || 0; placeQ = s.placeQ; placeSel = s.placeSel;
     const old = {}; raiders.forEach(r => { old[r.id] = r; });
     raiders = s.raiders.map(r => { const o = old[r.id]; r.tx = r.x; r.ty = r.y; if (o) { r.x = o.x; r.y = o.y; } return r; });
     rocks = s.rocks; drying = s.drying.map(d => ({ b: revive(d.b), t: d.t }));
@@ -1819,7 +1836,8 @@
   function guestKey(e) {
     const n = parseInt(e.key, 10), ids = Object.keys(SD.RECIPES);
     if (layoutGame) { if (n >= 1 && n <= 4) SD.Coop.send("in", { pick: n - 1 }); return; }
-    if (midPlace) { if (e.key === "Enter") SD.Coop.send("in", { midAuto: 1 }); return; }
+    if (midPlace) { if (e.key === "Enter") SD.Coop.send("in", { midAuto: 1 }); if (e.key.toLowerCase() === "k") SD.Coop.send("in", { midKeep: 1 }); return; }
+    if (phase === "place" && e.key.toLowerCase() === "a") SD.Coop.send("in", { auto: 1 });
     if (shopOn() && n >= 1 && n <= ids.length) SD.Coop.send("in", { recipe: ids[n - 1] });
     if (phase === "defend" && e.key.toLowerCase() === "x") setSpeed(nextSpeed());
     if (e.key === "Enter" && (phase === "build" || phase === "place")) SD.Coop.send("in", { raid: 1 });
@@ -1827,8 +1845,11 @@
   function guestClick(mx, my) {
     if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) SD.Coop.send("in", { pick: i }); return; }
     if (midPlace) { SD.Coop.send("in", { mid: [Math.round(mx), Math.round(my), Math.round(wx(mx)), Math.round(wy(my))] }); return; }
+    if (sellAsk != null) { sellClick(mx, my); return; }
+    if ((phase === "build" || phase === "place") && !(phase === "place" && placeHit(mx, my))) { const c = towerAt(mx, my); if (c) { sellAsk = c.spot; S.tick(); return; } }
     if (shopOn() && recipeAt(mx, my)) { SD.Coop.send("in", { recipe: recipeAt(mx, my) }); return; }
-    if (phase === "build" && mx > 830 && my > 492) SD.Coop.send("in", { raid: 1 });
+    if ((phase === "build" || phase === "place") && mx > 836 && my > 492) SD.Coop.send("in", { raid: 1 });
+    if (phase === "place" && mx > 690 && mx < 826 && my > 492) SD.Coop.send("in", { auto: 1 });
     if (phase === "defend" && my > 496 && mx > SPX) { SPEEDS.forEach((n, i) => { if (mx > SPX + i * 60 && mx < SPX + i * 60 + 54) setSpeed(n); }); return; }
   }
   // Host: the friend's position and actions
@@ -1843,8 +1864,11 @@
       if (m.recipe && SD.RECIPES[m.recipe] && recipeOpen(m.recipe)) { recipe = m.recipe; S.tick(); }
       if (m.raid && phase === "build") endBuild(true);
     }
-    if (phase === "place" && m.raid) { autoPlaceAll(); startDefend(); }
+    if (phase === "place" && m.raid) raidNow();
+    if (phase === "place" && m.auto) autoPlaceAll();
     if (midPlace && m.midAuto) midAuto();
+    if (midPlace && m.midKeep) midKeep();
+    if (m.sell != null && (phase === "build" || phase === "place") && cats.some(c => c.spot === m.sell)) { sellAsk = m.sell; sellTower(); }
     if (midPlace && m.mid) {
       // the friend's camera may differ: tray and button by screen px, spots by their world px
       const [mx, my, px, py] = m.mid;
@@ -1888,7 +1912,7 @@
     setRound: r => { G.level = r; G.wave = 1; startBuild(false); },
     setLevel: (l, w) => { G.level = l; G.wave = w || 1; slots = freshSlots(); cats = []; decoys = []; startBuild(false); },
     sell: spot => { sellAsk = spot; sellTower(); }, askSell: spot => { sellAsk = spot; },
-    placeAll: () => { autoPlaceAll(); startDefend(); }, targets: () => placeQ[placeSel] ? targets(placeQ[placeSel]) : [], placeClick,
+    placeAll: () => { autoPlaceAll(); raidNow(); }, kept: () => kept, targets: () => placeQ[placeSel] ? targets(placeQ[placeSel]) : [], placeClick,
     speed: n => { if (n) speed = n; return speed; },
     defs: () => ({ slots, cats, decoys, pile: pile.length, raiders, hearts }), repair: (i, dt) => { players[0].x = repairSpot(laneSlots()[i])[0]; players[0].y = repairSpot(laneSlots()[i])[1]; repairCheck(dt || 2); }
   };

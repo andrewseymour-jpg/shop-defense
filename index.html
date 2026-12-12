@@ -20,7 +20,7 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Nunito,system-ui,sans-serif;overflow:hidden;
   background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 2px,transparent 2px 46px)}
 #wrap{position:fixed;inset:0;display:grid;place-items:center}
-#stage{position:relative;width:960px;height:540px;transform-origin:center center;border-radius:14px;overflow:hidden;
+#stage{position:absolute;left:50%;top:50%;width:960px;height:540px;transform-origin:center center;transform:translate(-50%,-50%);border-radius:14px;overflow:hidden;
   box-shadow:0 0 0 8px #6b4a2f,0 0 0 11px #2a1c12,0 18px 40px rgba(0,0,0,.55)}
 canvas{display:block;width:960px;height:540px}
 .ov{position:absolute;inset:0;display:none;place-items:center;background:rgba(20,14,8,.55)}
@@ -60,7 +60,8 @@ button.big:focus-visible{outline:3px solid #f2c46b}
 .stars span{display:inline-block}.stars .off{color:#d8c7a6}.stars .pop{transform:scale(0);animation:pop .45s cubic-bezier(.3,1.8,.5,1) forwards}
 @keyframes pop{to{transform:scale(1)}}
 button.alt{background:#3c8dd6;box-shadow:0 4px 0 #245a8f}
-#shopTwo,#shopClass,#shopBook{font-size:17px;padding:8px 12px}
+#shopTwo,#shopClass{font-size:17px;padding:8px 12px}
+.shopBtns .big,.tRow .big{min-width:150px}
 #ovTitle{z-index:2;background:linear-gradient(rgba(30,20,10,.35),rgba(30,20,10,.6))}
 #ovTitle .panel{width:760px;text-align:center;padding:16px 26px 12px}
 #ovTitle h1{font-size:58px;margin:0}
@@ -114,18 +115,18 @@ button.big{flex-shrink:0}
 </div></div>
 <script src="js/config.js?v=3"></script>
 <script src="js/iso.js?v=6"></script>
-<script src="js/art.js?v=11"></script>
+<script src="js/art.js?v=12"></script>
 <script src="js/art-siege.js?v=5"></script>
 <script src="js/fx.js?v=3"></script>
 <script src="js/scene.js?v=4"></script>
 <script src="js/closeup.js?v=3"></script>
 <script src="js/board.js?v=9"></script>
-<script src="js/siege.js?v=8"></script>
+<script src="js/siege.js?v=9"></script>
 <script src="js/hook.js?v=7"></script>
 <script src="js/book.js?v=2"></script>
 <script src="js/net.js?v=5"></script>
 <script src="js/coop.js?v=4"></script>
 <script src="js/ui.js?v=21"></script>
-<script src="js/game.js?v=33"></script>
+<script src="js/game.js?v=35"></script>
 </body>
 </html>

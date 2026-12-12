@@ -130,7 +130,17 @@
 
   // ---------- Enemy drawings (per frame, few shapes) ----------
   function blob(c, fill, lw) { c.fillStyle = fill; c.fill(); c.strokeStyle = OL; c.lineWidth = lw || 2.4; c.stroke(); }
-  function wheel(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, 7); blob(c, "#6b4a2f"); c.beginPath(); c.arc(x, y, r * 0.35, 0, 7); blob(c, "#c9a26a", 1.5); }
+  // A wooden wheel with an iron tyre, spokes that turn with the ground (rot) and a hub
+  function wheel(c, x, y, r, rot) {
+    c.beginPath(); c.arc(x, y, r, 0, 7); blob(c, "#6b4a2f");
+    c.strokeStyle = "#9aa6ac"; c.lineWidth = 1.6; c.beginPath(); c.arc(x, y, r - 1.6, 0, 7); c.stroke();
+    c.strokeStyle = "#c9a26a"; c.lineWidth = 1.8; c.beginPath();
+    for (let i = 0; i < 3; i++) { const a = (rot || 0) + i * Math.PI / 3; c.moveTo(x - Math.cos(a) * (r - 3), y - Math.sin(a) * (r - 3)); c.lineTo(x + Math.cos(a) * (r - 3), y + Math.sin(a) * (r - 3)); }
+    c.stroke();
+    c.beginPath(); c.arc(x, y, r * 0.32, 0, 7); blob(c, "#8a969c", 1.5);
+  }
+  const plankLines = (c, x0, x1, ys) => { c.strokeStyle = "rgba(60,30,10,.45)"; c.lineWidth = 1.2; c.beginPath(); ys.forEach(y => { c.moveTo(x0, y); c.lineTo(x1, y); }); c.stroke(); };
+  const bolts = (c, pts) => { c.fillStyle = "#3b2a1e"; pts.forEach(([x, y]) => { c.beginPath(); c.arc(x, y, 1.3, 0, 7); c.fill(); }); };
   function drawEnemy(ctx, sx, sy, e, t) {
     const A = SD.Art;
     if (e.type === "raider" || e.type === "big") return A.raider(ctx, sx, sy, e, t);
@@ -156,42 +166,83 @@
       }
       return;
     }
+    const rot = (e.x || 0) * -2.2; // wheels turn as it rolls
     if (e.type === "ram") {
       ctx.save(); ctx.translate(sx, sy); ctx.scale(e.flee ? -1 : 1, 1);
-      ctx.fillStyle = "rgba(60,30,10,.25)"; ctx.beginPath(); ctx.ellipse(0, 0, 40, 10, 0, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(-36, -30); ctx.lineTo(0, -52); ctx.lineTo(36, -30); ctx.closePath(); blob(ctx, "#9b4bd1");
-      ctx.beginPath(); ctx.rect(-32, -30, 64, 18); blob(ctx, "#8a6440");
+      ctx.fillStyle = "rgba(60,30,10,.25)"; ctx.beginPath(); ctx.ellipse(0, 0, 42, 10, 0, 0, 7); ctx.fill();
+      // frame posts under the roof
+      ctx.beginPath(); ctx.rect(-30, -34, 6, 24); blob(ctx, "#7a5434", 2); ctx.beginPath(); ctx.rect(24, -34, 6, 24); blob(ctx, "#7a5434", 2);
+      // the log, slung on ropes: rings in the bark and an iron ram's head
       const push = e.state === "attack" ? Math.sin(t * 9) * 6 : 0;
-      ctx.beginPath(); ctx.roundRect(-52 + push, -26, 70, 12, 6); blob(ctx, "#a5703f");
-      ctx.beginPath(); ctx.arc(-52 + push, -20, 8, 0, 7); blob(ctx, "#5d7b6f");
-      wheel(ctx, -20, -6, 8); wheel(ctx, 20, -6, 8);
+      ctx.strokeStyle = "#d8c08a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-14, -40); ctx.lineTo(-12 + push, -26); ctx.moveTo(14, -40); ctx.lineTo(12 + push, -26); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(-50 + push, -27, 72, 13, 6); blob(ctx, "#a5703f");
+      ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.fillRect(-46 + push, -25, 64, 3);
+      ctx.strokeStyle = "rgba(60,30,10,.5)"; ctx.lineWidth = 1.2; ctx.beginPath(); [-30, -10, 8].forEach(x => { ctx.moveTo(x + push, -27); ctx.quadraticCurveTo(x + 3 + push, -20, x + push, -14); }); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(20 + push, -20.5, 3, 6, 0, 0, 7); blob(ctx, "#d8b07a", 1.6);
+      ctx.beginPath(); ctx.rect(-44 + push, -28, 4, 15); blob(ctx, "#8a969c", 1.4);
+      ctx.beginPath(); ctx.moveTo(-50 + push, -29); ctx.lineTo(-60 + push, -24); ctx.lineTo(-62 + push, -17); ctx.lineTo(-50 + push, -12); ctx.closePath(); blob(ctx, "#5d7b6f");
+      ctx.beginPath(); ctx.moveTo(-54 + push, -27); ctx.quadraticCurveTo(-48 + push, -36, -44 + push, -27); ctx.strokeStyle = OL; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = "#8aa89c"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(-56 + push, -22, 1.6, 0, 7); ctx.fill();
+      // roof of hides on the frame, with stitching
+      ctx.beginPath(); ctx.moveTo(-38, -32); ctx.lineTo(0, -54); ctx.lineTo(38, -32); ctx.closePath(); blob(ctx, "#9b4bd1");
+      ctx.save(); ctx.clip(); ctx.fillStyle = "#7d38ad"; ctx.beginPath(); ctx.moveTo(0, -54); ctx.lineTo(38, -32); ctx.lineTo(0, -32); ctx.fill();
+      ctx.strokeStyle = "rgba(255,240,220,.5)"; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(-19, -43); ctx.lineTo(-14, -32); ctx.moveTo(19, -43); ctx.lineTo(14, -32); ctx.moveTo(-30, -36); ctx.lineTo(30, -36); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+      ctx.beginPath(); ctx.rect(-36, -14, 72, 6); blob(ctx, "#8a6440", 2); bolts(ctx, [[-30, -11], [-10, -11], [10, -11], [30, -11]]);
+      wheel(ctx, -22, -6, 9, rot); wheel(ctx, 22, -6, 9, rot);
       ctx.restore();
       if (e.dizzy > 0) stars(ctx, sx, sy - 60, t);
       return;
     }
     if (e.type === "siege") {
       ctx.save(); ctx.translate(sx, sy);
-      ctx.fillStyle = "rgba(60,30,10,.25)"; ctx.beginPath(); ctx.ellipse(0, 0, 36, 10, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "rgba(60,30,10,.25)"; ctx.beginPath(); ctx.ellipse(0, 0, 38, 10, 0, 0, 7); ctx.fill();
+      // tower body: planks, a dark side, cross braces and iron corner straps
       ctx.beginPath(); ctx.rect(-26, -110, 52, 104); blob(ctx, "#a5703f");
-      ctx.strokeStyle = OL; ctx.lineWidth = 2; ctx.beginPath(); for (let y = -96; y < -8; y += 14) { ctx.moveTo(-26, y); ctx.lineTo(26, y); } ctx.stroke();
+      ctx.fillStyle = "#8a5c33"; ctx.fillRect(12, -108.8, 12.8, 101.6);
+      plankLines(ctx, -26, 26, [-96, -82, -68, -54, -40, -26, -12]);
+      ctx.strokeStyle = "rgba(60,30,10,.35)"; ctx.lineWidth = 1; ctx.beginPath(); [-14, 0, 12].forEach(x => { ctx.moveTo(x, -110); ctx.lineTo(x, -6); }); ctx.stroke();
+      ctx.strokeStyle = OL; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-24, -50); ctx.lineTo(24, -12); ctx.moveTo(24, -50); ctx.lineTo(-24, -12); ctx.stroke();
+      ctx.strokeStyle = "#7a5434"; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = "#8a969c"; ctx.strokeStyle = OL; ctx.lineWidth = 1.4; [[-27, -110], [21, -110], [-27, -14], [21, -14]].forEach(([x, y]) => { ctx.fillRect(x, y, 6, 8); ctx.strokeRect(x, y, 6, 8); });
+      // the drawbridge at the top, an arrow slit, a red banner
+      ctx.beginPath(); ctx.rect(-14, -98, 22, 28); blob(ctx, "#7a5434", 2);
+      plankLines(ctx, -14, 8, [-91, -84, -77]); bolts(ctx, [[-11, -95], [5, -95], [-11, -73], [5, -73]]);
+      ctx.strokeStyle = "#5a4a3a"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-14, -98); ctx.lineTo(-24, -118); ctx.moveTo(8, -98); ctx.lineTo(18, -118); ctx.stroke();
+      ctx.beginPath(); ctx.rect(-3, -60, 6, 14); blob(ctx, "#2a1c12", 1.6);
+      // battlements
       ctx.beginPath(); ctx.rect(-30, -122, 60, 12); blob(ctx, "#8a6440");
-      ctx.beginPath(); ctx.moveTo(-22, -122); ctx.lineTo(-22, -140); ctx.lineTo(-10, -134); ctx.closePath(); blob(ctx, "#ef5a4a", 2);
-      ctx.beginPath(); ctx.rect(-14, -80, 18, 26); blob(ctx, "#3b2a1e");
-      wheel(ctx, -18, -6, 9); wheel(ctx, 18, -6, 9);
+      [-30, -12, 6, 22].forEach(x => { ctx.beginPath(); ctx.rect(x, -130, 8, 8); blob(ctx, "#8a6440", 2); });
+      ctx.strokeStyle = OL; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-22, -130); ctx.lineTo(-22, -150); ctx.stroke();
+      const fl = Math.sin(t * 5) * 2;
+      ctx.beginPath(); ctx.moveTo(-22, -150); ctx.quadraticCurveTo(-14, -148 + fl, -6, -146); ctx.lineTo(-22, -138); ctx.closePath(); blob(ctx, "#ef5a4a", 2);
+      wheel(ctx, -18, -6, 10, rot); wheel(ctx, 18, -6, 10, rot);
       ctx.restore();
       return;
     }
     if (e.type === "ecat") {
       ctx.save(); ctx.translate(sx, sy); ctx.scale(-1, 1);
-      ctx.fillStyle = "rgba(60,30,10,.25)"; ctx.beginPath(); ctx.ellipse(0, 0, 30, 9, 0, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.rect(-26, -20, 52, 10); blob(ctx, "#7d522b");
-      ctx.beginPath(); ctx.moveTo(-6, -20); ctx.lineTo(0, -40); ctx.lineTo(6, -20); ctx.closePath(); blob(ctx, "#7d522b");
-      const ang = -0.5 - (e.arm || 0) * 1.4;
-      ctx.lineCap = "round"; ctx.strokeStyle = OL; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(0, -36); ctx.lineTo(Math.cos(ang) * 32, -36 + Math.sin(ang) * 32); ctx.stroke();
-      ctx.strokeStyle = "#b07a46"; ctx.lineWidth = 4; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(18, -20); ctx.lineTo(18, -54); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(18, -54); ctx.lineTo(32, -48); ctx.lineTo(18, -42); ctx.closePath(); blob(ctx, "#ef5a4a", 2);
-      wheel(ctx, -18, -8, 7); wheel(ctx, 18, -8, 7);
+      ctx.fillStyle = "rgba(60,30,10,.25)"; ctx.beginPath(); ctx.ellipse(0, 0, 32, 9, 0, 0, 7); ctx.fill();
+      // base frame with bolts, an A-frame with a crossbar
+      ctx.beginPath(); ctx.rect(-28, -20, 56, 10); blob(ctx, "#7d522b");
+      plankLines(ctx, -28, 28, [-15]); bolts(ctx, [[-23, -17.5], [-8, -17.5], [8, -17.5], [23, -17.5]]);
+      ctx.beginPath(); ctx.moveTo(-10, -20); ctx.lineTo(-2, -44); ctx.lineTo(2, -44); ctx.lineTo(10, -20); ctx.lineTo(5, -20); ctx.lineTo(0, -36); ctx.lineTo(-5, -20); ctx.closePath(); blob(ctx, "#8a5c33");
+      ctx.beginPath(); ctx.rect(-8, -30, 16, 3.5); blob(ctx, "#6b4a2f", 1.4);
+      // twisted rope at the pivot
+      ctx.beginPath(); ctx.arc(0, -38, 4.5, 0, 7); blob(ctx, "#d8c08a", 1.6);
+      ctx.strokeStyle = "rgba(90,60,30,.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-3, -41); ctx.lineTo(2, -35); ctx.moveTo(-1, -42); ctx.lineTo(3.5, -37); ctx.stroke();
+      // arm and a bucket with a rock
+      const ang = -0.5 - (e.arm || 0) * 1.4, ax = Math.cos(ang) * 32, ay = -38 + Math.sin(ang) * 32;
+      ctx.lineCap = "round"; ctx.strokeStyle = OL; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(0, -38); ctx.lineTo(ax, ay); ctx.stroke();
+      ctx.strokeStyle = "#b07a46"; ctx.lineWidth = 4; ctx.stroke(); ctx.lineCap = "butt";
+      ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
+      ctx.beginPath(); ctx.moveTo(-4, -5); ctx.lineTo(6, -5); ctx.lineTo(5, 3); ctx.lineTo(-3, 3); ctx.closePath(); blob(ctx, "#6b4a2f", 2);
+      if ((e.arm || 0) < 0.5) { ctx.beginPath(); ctx.arc(1, -7, 4.5, 0, 7); blob(ctx, "#9aa0a0", 1.8); }
+      ctx.restore();
+      // banner pole
+      ctx.strokeStyle = OL; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(22, -20); ctx.lineTo(22, -56); ctx.stroke();
+      const fl = Math.sin(t * 5) * 2;
+      ctx.beginPath(); ctx.moveTo(22, -56); ctx.quadraticCurveTo(29, -54 + fl, 36, -51); ctx.lineTo(22, -44); ctx.closePath(); blob(ctx, "#ef5a4a", 2);
+      wheel(ctx, -18, -8, 8, rot); wheel(ctx, 18, -8, 8, rot);
       ctx.restore();
     }
   }
