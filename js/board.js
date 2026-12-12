@@ -128,11 +128,11 @@
     { id: "infeed", sec: "Automation", st: "planer", name: "Planer infeed table", tag: "auto", price: 40, round: 3, need: "bplaner", skill: ["P", 6, "Plane 6 boards"], note: "Line up 3 more boards." },
     { id: "feeder", sec: "Automation", st: "rip", name: "Power feeder", tag: "auto", price: 60, round: 4, need: "tablesaw", skill: ["R", 4, "Rip 4 boards"], note: "Table saw runs by itself." },
     { id: "cnc", sec: "Automation", st: "router", name: "CNC router", tag: "auto", price: 120, round: 4, need: "rtable", skill: ["M", 5, "Rout 5 boards"], note: "Curves, holes and routing in one pass." },
-    { id: "boots", sec: "Boosts", name: "Work boots", tag: "boost", price: 35, round: 1, note: "Walk 15% faster. Steel toes too." },
-    { id: "sneak", sec: "Boosts", name: "Shop sneakers", tag: "boost", price: 70, round: 2, need: "boots", note: "Walk 30% faster." },
-    { id: "stone", sec: "Boosts", name: "Sharpening stone", tag: "boost", price: 30, round: 1, note: "Hand tools work 20% faster." },
-    { id: "tune", sec: "Boosts", name: "Tune-up kit", tag: "boost", price: 50, round: 2, note: "New blades and belts. Power tools 15% faster." },
-    { id: "belt", sec: "Boosts", name: "Tool belt", tag: "boost", price: 40, round: 2, note: "Fasteners close at hand. Assembly 20% faster." },
+    { id: "boots", sec: "Boosts", name: "Work boots", tag: "boost", price: 150, round: 1, note: "You walk 15% faster. Steel toes too." },
+    { id: "sneak", sec: "Boosts", name: "Shop sneakers", tag: "boost", price: 300, round: 2, need: "boots", note: "You walk 30% faster." },
+    { id: "stone", sec: "Boosts", name: "Sharpening stone", tag: "boost", price: 120, round: 1, note: "Hand tools work 20% faster." },
+    { id: "tune", sec: "Boosts", name: "Tune-up kit", tag: "boost", price: 200, round: 2, note: "New blades and belts. Power tools 15% faster." },
+    { id: "belt", sec: "Boosts", name: "Tool belt", tag: "boost", price: 160, round: 2, note: "Fasteners close at hand. Assembly 20% faster." },
     { id: "jig", sec: "Automation", name: "Assembly jig", tag: "auto", price: 45, round: 4, skill: ["A", 4, "Build 4 defenses"], note: "Assembly runs by itself." }
   ];
   const SECTIONS = ["Boosts", "Milling", "Saws", "Drill and route", "Assembly", "Dust", "Wood", "Automation"];

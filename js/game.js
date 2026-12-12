@@ -147,6 +147,16 @@
   const START = [[-3, 2.5], [-3, 5.6]];
   function makePlayer(i) { return { i, x: START[i][0], y: START[i][1], carry: null, tool: null, face: 1, walk: 0, gear: {}, moving: false, push: { k: null, t: 0 } }; }
   const twoOn = () => G.two || !!remote || !!guest;
+  // Boosts belong to the player who bought them. Online, the friend brings their own (sent with "hello");
+  // on one keyboard both players share the save, so both have them.
+  const BOOSTS = ["boots", "sneak", "stone", "tune", "belt"];
+  function myBoosts() { return (coopStash ? coopStash.upgrades : G.upgrades).filter(id => BOOSTS.includes(id)); }
+  function pHas(pl, id) {
+    if (!pl) return false;
+    if (guest) return pl === players[1] && coopStash.upgrades.includes(id);
+    if (remote && pl === players[1]) return (remote.boosts || []).includes(id);
+    return G.has(id);
+  }
   function setPlayers() {
     if (twoOn() && players.length < 2) players.push(makePlayer(1));
     if (!twoOn() && players.length > 1) { const p2 = players.pop(); if (p2.carry && !p2.carry.ruined) lumber.unshift(p2.carry); }
@@ -355,7 +365,7 @@
     // sawdust on the floor slows you down
     let slow = 1;
     for (const k in ST) if (stations[k].dust >= 0.6 && rectDist(player.x, player.y, ST[k]) < 0.9) slow = 0.65;
-    const sp = 4.2 * slow * dt * (G.has("sneak") ? 1.3 : G.has("boots") ? 1.15 : 1), r = 0.28, obs = obstacles();
+    const sp = 4.2 * slow * dt * (pHas(player, "sneak") ? 1.3 : pHas(player, "boots") ? 1.15 : 1), r = 0.28, obs = obstacles();
     if (sx) player.face = sx > 0 ? 1 : -1;
     player.walk += dt * 14;
     const tryMove = (nx, ny) => {
@@ -456,7 +466,7 @@
   function restock() { while (lumber.length < 12) lumber.push(SD.randomBoard(cfg)); }
   function loadOn(k, b) {
     const st = stations[k];
-    st.board = b; st.work = 0; st.done = false;
+    st.board = b; st.work = 0; st.done = false; st.by = Math.max(0, players.indexOf(player));
     if (k === "layout") startLayout();
     if (k === "cross" && tool(k).stop && !b.has("L")) { b.steps.push("L"); b.markErr = 0; say(k, "Stop block", "#ffd166"); }
   }
@@ -498,8 +508,9 @@
     const sp = b ? SD.SPECIES[b.species].time : 1, t = tool(k);
     let m = 1;
     if (k === "jointer") m = b && b.shape ? SD.SHAPES[b.shape].t : 0.8;
-    // boosts: sharp hand tools, tuned-up power tools
-    const boost = t.kind === "hand" ? (G.has("stone") ? 1 / 1.2 : 1) : (G.has("tune") ? 1 / 1.15 : 1);
+    // boosts: sharp hand tools (if someone working it has the stone), tuned-up power tools (if whoever loaded it has the kit)
+    const st = stations[k], boost = t.kind === "hand" ? (nearP(k).some(p => !p.carry && !p.tool && pHas(p, "stone")) ? 1 / 1.2 : 1)
+      : (pHas(players[st.by || 0], "tune") ? 1 / 1.15 : 1);
     return t.t * sp * m * boost;
   }
 
@@ -624,8 +635,9 @@
   function checkAssembly() {
     const need = SD.RECIPES[recipe].boards;
     if (assembling || pile.length < need) return;
+    const belt = pHas(player, "belt");
     SD.UI.fastener(f => {
-      const d = SD.fastTime(f, id => G.has(id)) * need / 3 * (G.has("belt") ? 0.8 : 1);
+      const d = SD.fastTime(f, id => G.has(id)) * need / 3 * (belt ? 0.8 : 1);
       assembling = { recipe, fast: f, work: 0, dur: d, boards: pile.splice(0, need) };
     });
   }
@@ -1568,7 +1580,7 @@
   // On its own timer, so a host tab in the background still keeps its friend connected
   setInterval(() => { if (remote) remoteTick(performance.now()); }, 40);
   function startHost(info) {
-    remote = { name: info.name || "Player 2", last: performance.now() };
+    remote = { name: info.name || "Player 2", last: performance.now(), boosts: (info.boosts || []).filter(id => BOOSTS.includes(id)) };
     setPlayers(); if (players[1]) players[1].look = info.look;
     players[0].look = myLook();
   }
@@ -1584,7 +1596,7 @@
   // Test hooks
   SD.Game = {
     state: () => ({ level: G.level, wave: G.wave, placeQ: placeQ.length, phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling, bin, drying: drying.length, mastery: G.mastery }),
-    snap, applySnap, startHost, startGuest, remoteIn, guestResult, myLook, coop: () => ({ remote: !!remote, guest: !!guest, phase, busy: hostBusy }),
+    snap, applySnap, startHost, startGuest, remoteIn, guestResult, myLook, myBoosts, boostOf: i => BOOSTS.filter(id => pHas(players[i], id)), coop: () => ({ remote: !!remote, guest: !!guest, phase, busy: hostBusy }),
     stopHost: () => { remote = null; },
     endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y, i) => { const p = players[i || 0]; p.x = x; p.y = y; }, players: () => players, setTwo: on => { G.two = on; setPlayers(); },
     bump: (k, i) => as(players[i || 0], () => bump(k)), pickLayout, layoutQ: () => layoutGame, tool, guide: guideTarget, hook: () => ({ stats: G.stats, badges: G.badges, daily: G.daily, looks: G.looks, days: G.days }),

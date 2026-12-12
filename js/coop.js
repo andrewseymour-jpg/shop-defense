@@ -90,7 +90,7 @@
       if (ev === "result") { SD.Game.guestResult(m.d); showResult(m.d); }
       if (ev === "bye") { friend = null; showWait("The host left the game.", true); }
     });
-    const hello = () => send("hello", { name: myName(), look: SD.Game.myLook() });
+    const hello = () => send("hello", { name: myName(), look: SD.Game.myLook(), boosts: SD.Game.myBoosts() });
     hello(); helloT = setInterval(hello, 1000);
     status("Looking for room " + room + "...");
     setTimeout(() => { if (role === "guest" && !friend) status("No game found with code " + room + ". Check the code."); }, 8000);
