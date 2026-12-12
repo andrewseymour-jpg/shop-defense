@@ -415,6 +415,7 @@
     if (mx > MENU_X && my < 46) { openMenu(); return; }
     if (mx > FULL_X && mx < FULL_X + 42 && my < 46) { SD.UI.fullscreen(); return; }
     if (phase !== "title" && mx > LB_X && mx < LB_X + LB_W && my < 46) { openBoard(); return; }
+    { const mi = madeAt(mx, my); if (mi >= 0) { if (guest) SD.Coop.send("in", { placeMade: mi }); else placeFromMade(mi); return; } }
     if (guest) { guestClick(mx, my); return; }
     if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) pickLayout(i); return; }
     if (midPlace) { midClick(mx, my); return; }
@@ -1660,24 +1661,47 @@
   }
   // Inventory: every defense made this wave, with its strength and where it is (waiting, or up in the fort)
   let guestMade = [];
-  const madeList = () => made.map(d => ({ t: d.type, s: d.species, q: Math.round(d.str), r: yard.includes(d) || placeQ.includes(d) || kept.includes(d) ? 1 : 0 }));
+  // every defense made this wave, plus ones kept from earlier waves (first)
+  const madeAll = () => kept.filter(d => !made.includes(d)).concat(made);
+  const madeList = () => madeAll().map(d => ({ t: d.type, s: d.species, q: Math.round(d.str), r: yard.includes(d) || placeQ.includes(d) || kept.includes(d) ? 1 : 0, k: kept.includes(d) ? 1 : 0 }));
+  // where each row of the Made panel sits (shared by drawing and clicking)
+  function madeLayout(list) {
+    const ROW = 30, MAX = 8, x = 8, first = list.length > MAX ? list.length - (MAX - 1) : 0, show = list.slice(first), more = first;
+    const h = 30 + Math.max(1, show.length) * ROW + (more ? 16 : 0), y0 = 496 - h;
+    return { ROW, x, show, more, first, h, y0, rowY: i => y0 + 28 + (more ? 16 : 0) + i * ROW };
+  }
+  // the Made row under a click: its index in the full list, if it is ready to place
+  function madeAt(mx, my) {
+    if (!shopOn() || midPlace) return -1;
+    const list = guest ? guestMade : madeList(), L = madeLayout(list);
+    if (mx < L.x || mx > L.x + 132) return -1;
+    for (let i = 0; i < L.show.length; i++) { const y = L.rowY(i); if (my > y && my < y + L.ROW - 2) return L.show[i].r ? L.first + i : -1; }
+    return -1;
+  }
+  // Click a ready one in the Made panel: place it now (the game waits, as for a defense finished in the raid)
+  function placeFromMade(i) {
+    const def = madeAll()[i]; if (!def || midPlace || !shopOn()) return;
+    if (!targets(def).length) { const q = I.toScreen(ST.assembly.x + 3, ST.assembly.y + 2, 60); FX.float("No free spot for it right now", q[0], q[1], "#ffd166", 16); S.tick(); return; }
+    yard = yard.filter(d => d !== def); kept = kept.filter(d => d !== def);
+    placeQ = [def]; placeSel = 0; midPlace = true; S.tick();
+  }
   function drawMade() {
-    const list = guest ? guestMade : madeList(), ROW = 30, MAX = 8, x = 8;
-    const show = list.length > MAX ? list.slice(list.length - (MAX - 1)) : list, more = list.length - show.length;
-    const h = 30 + Math.max(1, show.length) * ROW + (more ? 16 : 0), y0 = 496 - h;   // sits on the grass, bottom left, grows up
+    const list = guest ? guestMade : madeList(), L = madeLayout(list), { ROW, x, show, more, h, y0 } = L;   // sits on the grass, bottom left, grows up
     ctx.fillStyle = "rgba(40,26,14,.78)"; A.rr(ctx, x, y0, 132, h, 10);
     ctx.textAlign = "left"; label("Made: " + list.length, x + 66, y0 + 20, "#ffd166", 15);
+    if (list.some(d => d.r)) { ctx.font = "800 9px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.textAlign = "center"; ctx.fillText("Click one to place it", x + 66, y0 + h + 11); }
     if (!list.length) { ctx.font = "800 11px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.textAlign = "center"; ctx.fillText("Nothing yet", x + 66, y0 + 46); return; }
     if (more) { ctx.font = "800 11px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.textAlign = "center"; ctx.fillText("+" + more + " more", x + 66, y0 + 40); }
     show.forEach((d, i) => {
-      const y = y0 + 28 + (more ? 16 : 0) + i * ROW;
+      const y = L.rowY(i);
       ctx.fillStyle = "rgba(255,247,230,.92)"; A.rr(ctx, x + 5, y, 30, ROW - 4, 6);
       const spr = trayPic({ type: d.t, species: d.s, str: d.q }), k = Math.min(26 / spr.cv.width, (ROW - 8) / spr.cv.height);
       ctx.drawImage(spr.cv, x + 20 - spr.cv.width * k / 2, y + (ROW - 4) / 2 - spr.cv.height * k / 2, spr.cv.width * k, spr.cv.height * k);
       ctx.textAlign = "left"; ctx.fillStyle = "#fff"; ctx.font = '13px "Lilita One"'; ctx.fillText(SD.RECIPES[d.t].short, x + 40, y + 12);
       ctx.font = "800 10px Nunito"; ctx.fillStyle = d.q >= 80 ? "#9be89b" : d.q >= 55 ? "#ffd166" : "#ff8a7a";
       ctx.fillText("Str " + d.q, x + 40, y + 24);
-      ctx.fillStyle = d.r ? "#ffd166" : "#bff0c0"; ctx.textAlign = "right"; ctx.fillText(d.r ? "Ready" : "In fort", x + 127, y + 24);
+      if (d.r) { ctx.fillStyle = "#ffd166"; A.rr(ctx, x + 88, y + 14, 40, 13, 6); ctx.fillStyle = "#3b2a1e"; ctx.textAlign = "center"; ctx.fillText(d.k ? "Kept" : "Place", x + 108, y + 24); }
+      else { ctx.fillStyle = "#bff0c0"; ctx.textAlign = "right"; ctx.fillText("In fort", x + 127, y + 24); }
     });
   }
   function drawHud() {
@@ -1780,9 +1804,9 @@
     if (midPlace) {
       ctx.fillStyle = "#3ab54a"; A.rr(ctx, 800, 498, 150, 34, 9); label("Place for me (Enter)", 875, 521, "#fff", 15);
       ctx.fillStyle = "#3c8dd6"; A.rr(ctx, 640, 498, 150, 34, 9); label("Keep for later (K)", 715, 521, "#fff", 15);
-      ctx.textAlign = "center"; label(placeQ.length > 1 ? "New defenses ready! Click a yellow spot." : "New defense ready! Click a yellow spot.", W / 2, 440, "#ffd166", 20);
+      ctx.textAlign = "center"; label(phase === "build" ? "Click a yellow spot to place it." : placeQ.length > 1 ? "New defenses ready! Click a yellow spot." : "New defense ready! Click a yellow spot.", W / 2, 440, "#ffd166", 20);
       ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "#fff";
-      ctx.fillText("The raid waits for you. Tab: next.", 640, 478);
+      ctx.fillText(phase === "build" ? "The clock waits for you." : "The raid waits for you. Tab: next.", 640, 478);
       return;
     }
     ctx.fillStyle = "#d9483b"; A.rr(ctx, 836, 498, 114, 34, 9); label("Raid! (Enter)", 893, 521, "#fff", 16);
@@ -1880,7 +1904,7 @@
     pan.x = Math.max(PAN.x0, Math.min(PAN.x1, pan.x + dx)); pan.y = Math.max(PAN.y0, Math.min(PAN.y1, pan.y + dy));
   }
   function moveCam(dt) {
-    const b = phase === "place" || fortView ? FORT_CAM : phase === "defend" ? RAID_CAM : SHOP_CAM, on = canPan();
+    const b = phase === "place" || fortView ? FORT_CAM : phase === "defend" || midPlace ? RAID_CAM : SHOP_CAM, on = canPan();
     const t = { x: b.x + (on ? pan.x : 0), y: b.y + (on ? pan.y : 0), z: b.z }, k = Math.min(1, dt * (drag && drag.on ? 14 : 3.5));
     cam.x += (t.x - cam.x) * k; cam.y += (t.y - cam.y) * k; cam.z += (t.z - cam.z) * k;
     if (Math.abs(t.x - cam.x) < 0.5 && Math.abs(t.y - cam.y) < 0.5 && Math.abs(t.z - cam.z) < 0.002) { cam.x = t.x; cam.y = t.y; cam.z = t.z; }
@@ -2023,6 +2047,7 @@
     if (phase === "place" && m.auto) autoPlaceAll();
     if (midPlace && m.midAuto) midAuto();
     if (midPlace && m.midKeep) midKeep();
+    if (m.placeMade != null && !midPlace) placeFromMade(m.placeMade);
     if (m.sell != null && (phase === "build" || phase === "place") && cats.some(c => c.spot === m.sell)) { sellAsk = m.sell; sellTower(); }
     if (midPlace && m.mid) {
       // the friend's camera may differ: tray and button by screen px, spots by their world px
