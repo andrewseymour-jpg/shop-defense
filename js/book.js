@@ -17,6 +17,11 @@
     { id: "_gear", name: "Safety gear", pic: () => SD.Art.STATIONS.safety(), fact: "Glasses for every power tool, ear muffs for loud ones, a push stick on the table saw." }
   ];
   const FACTS = {
+    boots: "Wear closed shoes in the shop. Steel toes guard your feet from dropped boards.",
+    sneak: "Good grip matters: sawdust on the floor is slippery. Sweep it up.",
+    stone: "A sharp tool is a safe tool. A dull one needs more force and slips.",
+    tune: "Change dull blades and loose belts. A tuned machine cuts cleaner and faster.",
+    belt: "Keep fasteners and tools close by, so you are not walking back and forth.",
     j6: "A jointer makes one face flat and one edge square. Always joint before you plane.",
     j8: "A wider jointer can flatten wider boards in one pass.",
     bplaner: "A planer makes the second face parallel to the first. It copies any bend, so joint first.",

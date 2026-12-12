@@ -70,6 +70,15 @@
     return pic(150, 96, (c) => {
       c.fillStyle = "#eef3f6"; c.fillRect(0, 0, 150, 96);
       if (map[u.id]) fit(c, map[u.id]().cv);
+      else if (u.id === "boots" || u.id === "sneak") {
+        const col = u.id === "boots" ? "#7a4e2c" : "#3c8dd6", sole = u.id === "boots" ? "#3b2a1e" : "#fff";
+        for (const dx of [0, 40]) { c.save(); c.translate(38 + dx, 20 + dx * 0.3); c.fillStyle = col; c.strokeStyle = "#3b2a1e"; c.lineWidth = 2.5;
+          c.beginPath(); c.moveTo(4, 0); c.lineTo(26, 0); c.lineTo(28, 34); c.quadraticCurveTo(52, 36, 54, 50); c.lineTo(2, 50); c.closePath(); c.fill(); c.stroke();
+          c.fillStyle = sole; c.fillRect(2, 48, 52, 7); c.strokeRect(2, 48, 52, 7); c.restore(); }
+      }
+      else if (u.id === "stone") { c.fillStyle = "#6f7a82"; SD.Art.rr(c, 30, 50, 90, 22, 5); c.fillStyle = "#9aa4ab"; SD.Art.rr(c, 30, 44, 90, 14, 5); c.save(); c.translate(75, 40); c.rotate(-0.3); c.fillStyle = "#c9862b"; c.fillRect(-46, -5, 40, 10); c.fillStyle = "#d0d8dd"; c.fillRect(-6, -6, 46, 12); c.restore(); }
+      else if (u.id === "tune") { c.save(); c.translate(75, 48); c.rotate(-0.6); c.fillStyle = "#9aa4ab"; c.fillRect(-36, -6, 58, 12); c.beginPath(); c.arc(28, 0, 14, 0, 7); c.fill(); c.fillStyle = "#eef3f6"; c.fillRect(26, -5, 18, 10); c.restore(); c.fillStyle = "#d9483b"; c.beginPath(); c.arc(40, 70, 12, 0, 7); c.fill(); }
+      else if (u.id === "belt") { c.fillStyle = "#7a4e2c"; c.fillRect(14, 36, 122, 14); c.fillStyle = "#a8743f"; SD.Art.rr(c, 30, 44, 30, 32, 5); SD.Art.rr(c, 90, 44, 30, 32, 5); c.fillStyle = "#c9c9c9"; c.fillRect(66, 30, 12, 26); c.fillStyle = "#333"; c.fillRect(38, 34, 4, 14); c.fillRect(98, 30, 3, 16); }
       else if (u.id === "meter") { c.fillStyle = "#f2c400"; SD.Art.rr(c, 55, 16, 40, 64, 8); c.fillStyle = "#cfe8d5"; c.fillRect(62, 24, 26, 18); c.fillStyle = "#3c8dd6"; c.beginPath(); c.arc(75, 60, 7, 0, 7); c.fill(); c.fillStyle = "#333"; c.fillRect(66, 6, 3, 12); c.fillRect(81, 6, 3, 12); }
       else if (u.id === "drill" || u.id === "brad") {
         const body = u.id === "drill" ? "#f2b632" : "#2b8a4a";
@@ -144,7 +153,7 @@
       // in stock from its level, once its station is in the shop
       const list = SD.UPGRADES.filter(u => u.round <= next && (!SD.stockOk || SD.stockOk(u)));
       const lv = G.level <= 5 ? "Level " + G.level + ": " + wc.scen.name + ", wave " + G.wave : "Endless: " + wc.scen.name + ", wave " + G.wave;
-      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Tool store</h2><div class="row shopBtns" style="margin:0;gap:8px"><button class="big alt" id="shopFull">Full screen</button><button class="big alt" id="shopBook">Shop book</button><button class="big" id="shopGo">Start wave</button></div></div>
+      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Tool store</h2><div class="row shopBtns" style="margin:0;gap:8px"><button class="big alt" id="shopHome">Home</button><button class="big alt" id="shopFull">Full screen</button><button class="big alt" id="shopBook">Shop book</button><button class="big" id="shopGo">Start wave</button></div></div>
         <div class="dim" style="text-align:left;margin-top:6px">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div>`;
       const dd = SD.Hook.daily();
       if (dd) body.insertAdjacentHTML("beforeend", `<div class="daily ${G.daily.done ? "done" : ""}"><b>Daily challenge</b> ${dd.text}: ${G.daily.done ? "done!" : Math.min(G.daily.n, dd.n) + " / " + dd.n + " (+" + SD.Hook.DAILY_COINS + " coins)"}${G.days.run > 1 ? '<span class="run">Day ' + G.days.run + " in a row</span>" : ""}</div>`);
@@ -171,7 +180,7 @@
         b.onclick = () => wear(l); cards.appendChild(b);
       });
       body.appendChild(cards);
-      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopFull").onclick = () => { fullscreen(); setTimeout(() => { const b = $("shopFull"); if (b) b.textContent = isFull() ? "Leave full screen" : "Full screen"; }, 300); };
+      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopHome").onclick = () => SD.goHome ? SD.goHome() : location.reload(); $("shopFull").onclick = () => { fullscreen(); setTimeout(() => { const b = $("shopFull"); if (b) b.textContent = isFull() ? "Leave full screen" : "Full screen"; }, 300); };
       $("shopFull").textContent = isFull() ? "Leave full screen" : "Full screen";
       setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return true; } return false; });
     }
@@ -360,18 +369,38 @@
           <button class="big alt" id="mSnd">Sound: ${snd} <small>M</small></button>
           <button class="big alt" id="mArrow">Helper arrow: ${o.guide() ? "on" : "off"} <small>H</small></button>
           <button class="big alt" id="mBook">Shop book <small>B</small></button>
+          ${o.inWave && !o.online ? `<button class="big alt" id="mTwo">${o.two() ? "Back to 1 player" : "Add player 2"} <small>2</small></button>` : ""}
+          <button class="big alt" id="mClass">My class <small>C</small></button>
+          ${o.home ? '<button class="big alt" id="mHome">Home screen <small>Q</small></button>' : ""}
         </div>
+        ${o.inWave && !o.online && !o.two() ? '<div class="dim" style="margin-top:6px">Player 1 uses WASD + E. Player 2 uses the arrows + /.</div>' : ""}
         <div class="note">${o.keys}</div>`;
       $("mGo").onclick = close;
       $("mFull").onclick = () => { fullscreen(); setTimeout(render, 300); };
       $("mSnd").onclick = () => { SD.FX.toggleMute(); render(); };
       $("mArrow").onclick = () => { o.toggleGuide(); render(); };
       $("mBook").onclick = () => SD.Book.open(SD.G, () => { setKeys(handler); render(); });
+      if ($("mTwo")) $("mTwo").onclick = () => { o.setTwo(!o.two()); render(); };
+      $("mClass").onclick = () => { show("ovMenu", false); classPanel(o.G || SD.G, () => { show("ovMenu", true); setKeys(handler); render(); }); };
+      if ($("mHome")) $("mHome").onclick = confirmHome;
       setTimeout(() => $("mGo") && $("mGo").focus(), 30);
+    }
+    // leaving mid-wave: ask first
+    function confirmHome() {
+      body.innerHTML = `<h2>Go to the home screen?</h2>
+        <div class="dim">${o.inWave ? "This wave starts again next time. Your coins and tools are saved." : "Your coins and tools are saved."}</div>
+        <div class="menuList"><button class="big" id="hYes">Yes, go home</button><button class="big alt" id="hNo">Stay here</button></div>`;
+      $("hYes").onclick = () => o.home();
+      $("hNo").onclick = render;
+      setTimeout(() => $("hNo") && $("hNo").focus(), 30);
     }
     function handler(e) {
       const k = e.key.toLowerCase();
+      if ($("hYes")) { if (k === "enter" || k === "y") { o.home(); return true; } if (k === "escape" || k === "n") { render(); return true; } return false; }
       if (k === "escape" || k === "p") { close(); return true; }
+      if (k === "2" && $("mTwo")) { $("mTwo").click(); return true; }
+      if (k === "c") { $("mClass").click(); return true; }
+      if (k === "q" && $("mHome")) { $("mHome").click(); return true; }
       if (k === "f") { $("mFull").click(); return true; }
       if (k === "m") { $("mSnd").click(); return true; }
       if (k === "h") { $("mArrow").click(); return true; }
