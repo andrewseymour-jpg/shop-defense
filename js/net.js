@@ -122,7 +122,7 @@
   const leaderboard = () => session ? rpc("sd_leaderboard", { p_token: session.token }) : Promise.resolve([]);
 
   // The furthest a student got, as a number (level * 1000 + wave) and as words
-  const bestWords = b => !b ? "-" : Math.floor(b / 1000) > 5 ? "Endless " + (b % 1000) : "Level " + Math.floor(b / 1000) + ", wave " + (b % 1000);
+  const bestWords = b => !b ? "-" : Math.floor(b / 1000) > 5 ? "Endless, Wave " + (b % 1000) : "Level " + Math.floor(b / 1000) + ", Wave " + (b % 1000);
 
   SD.Net = { online, rpc, join, signOut, push, flush, leaderboard, bestWords, session: () => session, error: () => lastErr };
 })();

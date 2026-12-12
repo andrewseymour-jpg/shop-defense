@@ -5,7 +5,7 @@
   // Five levels, three waves each. After level 5: endless, the scenario changes every 10 waves.
   const SCEN = [
     { id: "camp", name: "Raider camp", note: "Raiders charge the walls." },
-    { id: "river", name: "River crossing", note: "Rain: more wet wood. Ladders!", rain: true, river: true },
+    { id: "river", name: "River crossing", note: "Rain: more wet wood. Ladders! A braced post stops them.", rain: true, river: true },
     { id: "moat", name: "The moat", note: "The moat slows them. They bring catapults.", moat: true },
     { id: "rams", name: "Battering rams", note: "Rams hit hard. Stop them early." },
     { id: "siege", name: "Full siege", note: "Everything at once. Siege towers!" }
@@ -50,12 +50,14 @@
   const stageOf = (level, wave) => level <= 5 ? (level - 1) * WAVES_PER_LEVEL + wave : 99;
 
   const ENEMY = {
-    raider: { name: "Raiders", hp: 1, sp: 1.15, dmg: 6, pat: 4, coins: 5 },
-    big: { name: "Big raiders", hp: 2, sp: 0.8, dmg: 11, pat: 6, coins: 8 },
-    ladder: { name: "Ladders", hp: 1, sp: 1.0, dmg: 4, pat: 6, coins: 6, climb: 3.5 },
-    ram: { name: "Rams", hp: 5, sp: 0.55, dmg: 22, pat: 14, coins: 15 },
-    siege: { name: "Siege towers", hp: 7, sp: 0.4, dmg: 5, pat: 99, coins: 20 },
-    ecat: { name: "Enemy catapults", hp: 3, sp: 0.7, dmg: 0, pat: 99, coins: 15, stopX: 16, shots: 6 }
+    // many weak enemies: a stray catapult splash (0.75) knocks out a raider. Raiders, big raiders and ladders (stopped by a gate
+    // or a braced post) crash into the wall once and are gone; dmg * pat * 0.4 is the hit
+    raider: { name: "Raiders", hp: 0.6, sp: 1.5, dmg: 3, pat: 4, coins: 2 },
+    big: { name: "Big raiders", hp: 1.2, sp: 1.05, dmg: 5.5, pat: 6, coins: 4 },
+    ladder: { name: "Ladders", hp: 0.6, sp: 1.3, dmg: 2, pat: 6, coins: 3, climb: 3.5 },
+    ram: { name: "Rams", hp: 3, sp: 0.7, dmg: 11, pat: 14, coins: 8 },
+    siege: { name: "Siege towers", hp: 4, sp: 0.5, dmg: 2.5, pat: 99, coins: 10 },
+    ecat: { name: "Enemy catapults", hp: 2, sp: 0.9, dmg: 0, pat: 99, coins: 8, stopX: 16, shots: 4 }
   };
 
   // ---------- Scenery (drawn into the round background) ----------

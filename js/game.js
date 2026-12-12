@@ -46,12 +46,12 @@
   let cfg = null, placeSel = 0, endNote = null;
   let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
   let player, players = [], stations, coopStash = null, remote = null, guest = null, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
-  let lastGroup = 0, raidGroups = 0, raiderId = 0, layoutGame = null, keys = {}, bg = null, placeQ = [], firstBoard = true, roundStartCoins = 0;
+  let ladderTip = false, lastGroup = 0, raiderId = 0, layoutGame = null, keys = {}, bg = null, placeQ = [], firstBoard = true, roundStartCoins = 0;
 
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem("sd_save_v1") || "null");
-      if (s) Object.assign(G, { round: s.round || 1, coins: s.coins, upgrades: s.upgrades || [], seen: s.seen || {}, best: s.best || 0, two: false,
+      if (s) Object.assign(G, { round: s.round || 1, coins: s.coins, upgrades: s.upgrades || [], seen: s.seen || {}, best: s.best || 0, quickBest: s.quickBest || 0, two: false,
         level: s.level || Math.min(5, (s.round || 0) + 1), wave: s.wave || 1, lvl: s.lvl || { stars: [], q: [] },
         mastery: Object.assign({ J: 0, P: 0, R: 0, L: 0, A: 0, S: 0, D: 0, M: 0 }, s.mastery),
         stats: s.stats, badges: s.badges, looks: s.looks, days: s.days, daily: s.daily });
@@ -59,8 +59,18 @@
       return !!s;
     } catch (e) { return false; }
   }
+  // Quick game: endless waves from a chosen level. The Career's own level and wave wait in careerStash
+  // (and are what gets saved), so a quick game never moves the Career on. Playing with a friend is always a quick game.
+  let careerStash = null;
+  function enterQuick(l) {
+    if (!careerStash) careerStash = { level: G.level, wave: G.wave, lvl: G.lvl };
+    G.level = l || 1; G.wave = 1; G.lvl = { stars: [], q: [] };
+    slots = freshSlots(); cats = []; decoys = []; yard = [];
+  }
   function saveData() {
     const d = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best, mastery: G.mastery, stats: G.stats, badges: G.badges, looks: G.looks, days: G.days, daily: G.daily };
+    d.quickBest = G.quickBest || 0;
+    if (careerStash) Object.assign(d, careerStash);
     return coopStash ? Object.assign(d, coopStash) : d; // a co-op guest keeps their own progress
   }
   function save() {
@@ -206,8 +216,13 @@
     SD.OPEN = openSteps();
     // stations that open this wave get named in the banner
     const fresh = Object.keys(ST).filter(k => ST[k].stage === stage() && owned(k)).map(k => ST[k].label || tool(k).name);
-    const sub = fresh.length ? "New: " + fresh.join(", ") : waveName() + ". " + cfg.scen.note;
-    banner = { text: G.level <= 5 ? levelName() + ": " + cfg.scen.name : "Endless: " + cfg.scen.name, sub, t: 0, long: fresh.length > 0 };
+    // and new defenses to build (pick them with 1-6 or the buttons at the top)
+    const ids = Object.keys(SD.RECIPES), newDef = G.wave === 1 && G.level <= 5 ? ids.filter(id => SD.RECIPES[id].round === G.level && recipeOpen(id)) : [];
+    const parts = [];
+    if (fresh.length) parts.push("New: " + fresh.join(", "));
+    if (newDef.length) parts.push("Build: " + newDef.map(id => SD.RECIPES[id].short + " (" + (ids.indexOf(id) + 1) + ")").join(", "));
+    const sub = parts.length ? parts.join(". ") : waveName() + ". " + cfg.scen.note;
+    banner = { text: G.level <= 5 ? levelName() + ": " + cfg.scen.name : "Endless: " + cfg.scen.name, sub, t: 0, long: parts.length > 0 };
   }
 
   // ---------- Background (drawn once per round) ----------
@@ -298,6 +313,13 @@
     hearts: () => { hearts = 3; },
     reset: () => { try { localStorage.removeItem("sd_save_v1"); } catch (x) { } location.reload(); }
   };
+  // Class leaderboard (trophy at the top, or L): pauses like the menu
+  function openBoard() {
+    if (SD.UI.busy()) return;
+    const online = !!(guest || remote);
+    paused = !online; keys = {}; S.tick();
+    SD.UI.board(G, () => { paused = false; last = performance.now(); });
+  }
   // Home screen: save, then reload (the start screen shows every time the page loads; this wave starts again)
   function goHome() { save(); location.reload(); }
   SD.goHome = goHome;
@@ -307,6 +329,7 @@
     if (SD.UI.onKey(e)) return;
     if (e.key === "Escape" || e.key.toLowerCase() === "p") { openMenu(); return; }
     if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return; }
+    if (e.key.toLowerCase() === "l" && phase !== "title") { openBoard(); return; }
     keys[e.key.toLowerCase()] = true;
     const who = useKey(e);
     if (who != null && shopOn() && !e.repeat) use(players[guest ? 1 : who]);
@@ -335,6 +358,7 @@
     drag = { x: e.clientX, y: e.clientY, on: false };
     if (mx > MENU_X && my < 46) { openMenu(); return; }
     if (mx > FULL_X && mx < FULL_X + 42 && my < 46) { SD.UI.fullscreen(); return; }
+    if (phase !== "title" && mx > LB_X && mx < LB_X + 42 && my < 46) { openBoard(); return; }
     if (guest) { guestClick(mx, my); return; }
     if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) pickLayout(i); return; }
     if (shopOn() && my < 48) {
@@ -492,7 +516,7 @@
 
   function sweep(k) {
     const st = stations[k], p = stPos(k, 10);
-    if (st.dust <= 0.05) return say(k, "Clean");
+    if (st.dust <= 0.05) return say(k, "Already clean");
     const vac = G.has("vac");
     st.dust = Math.max(0, st.dust - (vac ? 1.5 : 0.5));
     FX.emit("dust", p[0], p[1] + 10, vac ? 4 : 8); vac ? S.plane() : S.sweep();
@@ -579,7 +603,23 @@
     if (k === "planer" && t.infeed && st.out.length < 4) { st.out.push(b); st.board = null; st.done = false; feedNext(k); }
   }
 
+  // The broom (or shop vac) sweeps by itself: stand next to a dusty station and its dust goes down
+  const sweepNear = pl => PROC.filter(k => stations[k].dust > 0.02 && rectDist(pl.x, pl.y, ST[k]) < 0.95);
+  function autoSweep(dt) {
+    const vac = G.has("vac");
+    for (const pl of players) {
+      if (pl.tool !== "broom") continue;
+      for (const k of sweepNear(pl)) {
+        const st = stations[k];
+        st.dust = Math.max(0, st.dust - (vac ? 1.6 : 0.7) * dt);
+        if (Math.random() < dt * (vac ? 6 : 10)) { const p = I.toScreen(pl.x + 0.3 * pl.face, pl.y + 0.2, 4); FX.emit("dust", p[0], p[1], 1); }
+        if (Math.random() < dt * 2.5) vac ? S.plane() : S.sweep();
+        if (st.dust <= 0.02) { st.dust = 0; st.clog = false; say(k, "Clean!", "#bff0c0"); as(pl, () => hev("sweep")); }
+      }
+    }
+  }
   function updateStations(dt) {
+    autoSweep(dt);
     for (const k in stations) {
       const st = stations[k]; st.cd = Math.max(0, st.cd - dt);
       if (st.stall > 0) { st.stall -= dt; continue; }
@@ -758,15 +798,13 @@
     const weight = { raider: 0, ladder: 1, big: 2, ecat: 2, ram: 3, siege: 4 };
     list.sort((a, b) => weight[a] - weight[b] + (Math.random() - 0.5) * 2.5);
     spawnQ = [];
-    // a longer raid: raiders come in groups (twice as many as the wave's list), so there is time to keep building
-    const all = list.concat(list.slice()).sort((a, b) => weight[a] - weight[b] + (Math.random() - 0.5) * 2.5);
-    const groups = Math.max(3, Math.ceil(all.length / 3)), gap = Math.min(30 / (cfg.pace || 1), 170 / groups);
-    all.forEach((type, i) => {
-      const g = Math.floor(i * groups / all.length), first = Math.ceil(g * all.length / groups);
-      spawnQ.push({ at: 3 + g * gap + (i - first) * 1.6 + Math.random() * 0.6, g, slot: gaps[Math.floor(Math.random() * gaps.length)].i, type });
-    });
+    // a long raid of many weak enemies, one at a time: six times the wave's list in a steady stream,
+    // so there is time to keep building (closer together as the levels go up)
+    const many = t => t === "raider" || t === "big" ? 6 : 2; // small raiders come in crowds; the special ones stay rarer
+    const all = list.flatMap(t => Array(many(t)).fill(t)).sort((a, b) => weight[a] - weight[b] + (Math.random() - 0.5) * 2.5);
+    const span = Math.min(160, 50 + all.length * 1.6) / (cfg.pace || 1), step = span / all.length;
+    all.forEach((type, i) => spawnQ.push({ at: 3 + i * step + (Math.random() - 0.5) * step * 0.5, g: 0, slot: gaps[Math.floor(Math.random() * gaps.length)].i, type }));
     spawnQ.sort((a, b) => a.at - b.at);
-    raidGroups = groups;
   }
   // seconds until the next group of raiders (0 = none left to come); the guest gets it in the snapshot
   let guestNext = 0;
@@ -774,6 +812,17 @@
     if (guest) return guestNext;
     const q = spawnQ.find(q => q.g > lastGroup);
     return q ? Math.max(1, Math.ceil(q.at - defendT)) : 0;
+  }
+  // Small raiders (and ladders stopped by a gate) crash into the wall once and are gone: fewer sprites on screen
+  const CRASH = ["raider", "big", "ladder"];
+  function crash(r, i, s) {
+    const d = SG.ENEMY[r.type], L = s.layers[s.layers.length - 1];
+    L.hp -= d.dmg * d.pat * 0.4;
+    const p = I.toScreen(r.x - 0.3, r.y, 26);
+    FX.emit("chip", p[0], p[1], 6); FX.emit("dust", p[0], p[1] + 10, 3); S.bonk(); FX.addShake(r.type === "big" ? 1.5 : 0.7);
+    if (L.hp <= 0) breakLayer(s, L);
+    roundStats.stopped++; addCoins(d.coins, p[0], p[1]); hev("stop", { type: r.type });
+    raiders.splice(i, 1);
   }
   function frontX(s) { return 10.35 + s.layers.length * 0.32 + 0.3; }
   const active = r => r.state !== "flee";
@@ -836,8 +885,10 @@
         if (r.x <= fx) {
           if (!s.layers.length) { gotIn(r, i); continue; }
           r.x = fx;
-          if (r.type === "ladder" && !hasGate(s)) { r.state = "climb"; r.climbT = 0; }
+          // a gate or a braced post stops a ladder from leaning on the wall
+          if (r.type === "ladder" && !hasGate(s) && !s.post) { r.state = "climb"; r.climbT = 0; }
           else if (r.type === "siege" && !hasGate(s)) { r.state = "unload"; r.t = 2; }
+          else if (CRASH.includes(r.type)) { crash(r, i, s); continue; }
           else r.state = "attack";
         }
       } else if (r.state === "decoy") {
@@ -850,7 +901,7 @@
         if (r.pat <= 0) { r.state = "flee"; r.flee = true; r.dizzy = 1; stopRaider(r, false); }
       } else if (r.state === "climb") {
         r.climbT += dt;
-        if (!s.layers.length || r.climbT >= d.climb) { gotIn(r, i, "Over the wall!"); continue; }
+        if (!s.layers.length || r.climbT >= d.climb) { gotIn(r, i, "Over the wall!"); if (!ladderTip) { ladderTip = true; const p = I.toScreen(9, r.y, 60); FX.float("Brace that wall with a post!", p[0], p[1] - 24, "#ffd166", 18); } continue; }
       } else if (r.state === "unload") {
         r.t -= dt;
         if (!s.layers.length) { gotIn(r, i); continue; }
@@ -974,6 +1025,13 @@
     if (!lost) {
       hev("wave", { stars, power: roundStats.power, level: G.level, wave: G.wave });
       G.round++; G.lvl.stars.push(stars);
+      if (careerStash) {
+        // quick game: no level goals, just keep going
+        G.quickBest = Math.max(G.quickBest || 0, G.level * 1000 + G.wave);
+        if (G.level > 5) G.wave++;
+        else if (G.wave < SG.WAVES_PER_LEVEL) G.wave++;
+        else { title = levelName() + " cleared!"; G.level++; G.wave = 1; G.lvl = { stars: [], q: [] }; resetFort = true; note = "Next: " + (G.level <= 5 ? "Level " + G.level + ", " + SG.SCEN[G.level - 1].name : "Endless waves") + "."; }
+      } else {
       G.best = Math.max(G.best, G.level * 1000 + G.wave);
       if (G.level > 5) G.wave++;
       else if (G.wave < SG.WAVES_PER_LEVEL) G.wave++;
@@ -988,12 +1046,13 @@
         if (pass) { SD.Hook.ev("level", { level: G.level }); G.level++; }
         G.wave = 1; G.lvl = { stars: [], q: [] }; resetFort = true;
       }
+      }
       save();
     }
     if (remote) SD.Coop.send("result", { lost, stars, coins: G.coins - roundStartCoins, title: lost ? "They got in!" : "Wave held!" });
     if (!lost) { FX.confetti(goal && goal.pass ? 120 : stars === 3 ? 70 : 35); S[goal && goal.pass ? "fanfare" : "cheer"](); }
     const daily = SD.Hook.daily(), dl = daily && { text: daily.text, n: Math.min(G.daily.n, daily.n), of: daily.n, done: G.daily.done, coins: SD.Hook.DAILY_COINS };
-    setTimeout(() => SD.UI.summary({ title: title || (lost ? "They got in!" : levelName() + ", wave " + (G.level > 5 ? G.wave - 1 : G.wave === 1 ? SG.WAVES_PER_LEVEL : G.wave - 1) + " held!"), lost, stars, lines, note, goal, daily: dl }, () => {
+    setTimeout(() => SD.UI.summary({ title: title || (lost ? "They got in!" : levelName() + ", Wave " + (G.level > 5 ? G.wave - 1 : G.wave === 1 ? SG.WAVES_PER_LEVEL : G.wave - 1) + " held!"), lost, stars, lines, note, goal, daily: dl }, () => {
       if (lost) { const sn = JSON.parse(snapshot); slots = sn.slots; cats = sn.cats; yard = sn.yard; decoys = sn.decoys; startBuild(true); return; }
       if (resetFort) { slots = freshSlots(); cats = []; decoys = []; }
       phase = "shop";
@@ -1139,7 +1198,11 @@
     if (player.i === 1 && other && lk.shirt === (other.look ? other.look.shirt : L("shirt").col)) lk.shirt = "#d9483b";
     A.person(ctx, p[0], p[1], Object.assign({ walk: player.moving ? player.walk : 0, face: player.face, glasses: player.gear.glasses, muffs: player.gear.muffs, carry: !!player.carry }, lk));
     if (twoOn()) { ctx.fillStyle = P_COL[player.i]; ctx.strokeStyle = I.OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], p[1] - 78, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#3b2a1e"; ctx.font = '13px "Lilita One"'; ctx.textAlign = "center"; ctx.fillText(player.i + 1, p[0], p[1] - 73); }
-    if (player.tool === "broom") A.broom(ctx, p[0] + 4 * player.face, p[1], G.has("vac"));
+    if (player.tool === "broom") {
+      // swings while sweeping (next to a dusty station) or walking
+      const busy = sweepNear(player).length > 0, sw = busy ? Math.sin(clock * 14) : player.moving ? Math.sin(player.walk * 0.5) * 0.4 : 0;
+      A.broom(ctx, p[0], p[1], G.has("vac"), player.face, sw);
+    }
     if (player.carry) {
       const bx = p[0] + 9 * player.face, by = p[1] - 33;
       A.boardItem(ctx, bx, by, player.carry);
@@ -1273,29 +1336,29 @@
     }
   }
 
-  const RX = 466, RW = 66, MENU_X = 908, FULL_X = 862;
+  const RX = 466, RW = 66, MENU_X = 908, FULL_X = 862, LB_X = 414;
   function drawHud() {
     if (phase === "title") return;
     ctx.fillStyle = "rgba(40,26,14,.82)"; ctx.fillRect(0, 0, W, 46);
     label(levelName(), 50, 22, "#ffd166", 18);
-    label(G.level <= 5 ? "Wave " + G.wave + "/" + SG.WAVES_PER_LEVEL : "Wave " + G.wave, 50, 40, "#fff", 13);
+    label((careerStash ? "Quick: " : "") + (G.level <= 5 ? "Wave " + G.wave + "/" + SG.WAVES_PER_LEVEL : "Wave " + G.wave), 50, 40, careerStash ? "#bff0c0" : "#fff", 13);
     // coins
     ctx.fillStyle = "#f2b632"; ctx.beginPath(); ctx.arc(120, 23, 10, 0, 7); ctx.fill(); ctx.fillStyle = "#c9862b"; ctx.fillRect(118, 17, 4, 12);
     ctx.textAlign = "left"; label(String(G.coins), 136, 30, "#fff", 20);
     if (phase === "defend") {
       for (let i = 0; i < 3; i++) shield(232 + i * 30, 23, i < hearts);
       const left = raiders.filter(r => r.state !== "flee").length + spawnQ.length;
-      ctx.textAlign = "center"; label(left + " raiders", 376, 24, "#fff", 16);
+      ctx.textAlign = "center"; label(left + (left === 1 ? " enemy" : " enemies"), 360, 24, "#fff", 16);
       const nx = nextIn();
       ctx.font = "800 11px Nunito, sans-serif"; ctx.fillStyle = "#fff7e6";
-      ctx.fillText(nx > 0 ? "More in " + nx + " s" : spawnQ.length ? "More coming" : "Last ones!", 376, 39);
+      ctx.fillText(nx > 0 ? "More in " + nx + " s" : spawnQ.length ? "More coming" : "Last ones!", 360, 39);
     }
     if (shopOn()) {
       if (phase === "build") {
         const m = Math.max(0, Math.ceil(time)), s = Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
         const pulse = time < 20 ? 1 + Math.abs(Math.sin(clock * 6)) * 0.25 : 1;
         ctx.textAlign = "center"; label(s, 240, 32, time < 20 ? "#ff8a7a" : "#fff", Math.round(26 * pulse));
-        if (streak > 1) label("Streak x" + streak, 360, 30, "#ffd166", 16);
+        if (streak > 1) label("Streak x" + streak, 340, 30, "#ffd166", 16);
       }
       Object.keys(SD.RECIPES).forEach((id, i) => {
         const R = SD.RECIPES[id], x = RX + i * RW, on = recipe === id, lock = !recipeOpen(id);
@@ -1308,6 +1371,13 @@
     } else if (phase === "place") {
       ctx.textAlign = "center"; label("Place your defenses", 360, 30, "#fff", 20);
     }
+    // Leaderboard (trophy)
+    ctx.fillStyle = "rgba(255,255,255,.18)"; A.rr(ctx, LB_X, 5, 42, 36, 8);
+    { const tx = LB_X + 21; ctx.fillStyle = "#ffd166"; ctx.strokeStyle = "#7a5212"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(tx - 9, 9); ctx.lineTo(tx + 9, 9); ctx.lineTo(tx + 7, 20); ctx.quadraticCurveTo(tx, 26, tx - 7, 20); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(tx - 9, 14, 4, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke(); ctx.beginPath(); ctx.arc(tx + 9, 14, 4, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
+      ctx.fillStyle = "#ffd166"; ctx.fillRect(tx - 2, 24, 4, 4); ctx.fillRect(tx - 6, 28, 12, 3);
+      ctx.font = "800 10px Nunito"; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText("L", tx, 39); }
     // Full screen and menu buttons, top right
     ctx.fillStyle = "rgba(255,255,255,.18)"; A.rr(ctx, FULL_X, 5, 42, 36, 8); A.rr(ctx, MENU_X, 5, W - MENU_X - 6, 36, 8);
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.beginPath();
@@ -1491,9 +1561,11 @@
   if (had) firstBoard = false;
   phase = "title";
   function showTitle() {
-    const nx = G.level <= 5 ? "Next: Level " + G.level + ", wave " + G.wave : "Next: Endless, wave " + G.wave;
-    SD.UI.title(G, { next: had ? nx + ". Coins: " + G.coins : "New game", onPlay: mode => {
-      G.two = false; save(); setPlayers();
+    const nx = G.level <= 5 ? "Next: Level " + G.level + ", Wave " + G.wave : "Next: Endless, Wave " + G.wave;
+    SD.UI.title(G, { next: had ? nx + ". Coins: " + G.coins : "New game", maxLevel: G.level, onPlay: (mode, lv) => {
+      G.two = false; setPlayers();
+      if (mode === "quick") enterQuick(lv);
+      save();
       if (had) { phase = "shop"; SD.UI.shop(G, () => startBuild(false)); } else startBuild(false);
     } });
   }
@@ -1596,6 +1668,7 @@
   // On its own timer, so a host tab in the background still keeps its friend connected
   setInterval(() => { if (remote) remoteTick(performance.now()); }, 40);
   function startHost(info) {
+    if (!careerStash) careerStash = { level: G.level, wave: G.wave, lvl: G.lvl }; // two players: a quick game from here
     remote = { name: info.name || "Player 2", last: performance.now(), boosts: (info.boosts || []).filter(id => BOOSTS.includes(id)) };
     setPlayers(); if (players[1]) players[1].look = info.look;
     players[0].look = myLook();
@@ -1612,7 +1685,7 @@
   // Test hooks
   SD.Game = {
     state: () => ({ level: G.level, wave: G.wave, placeQ: placeQ.length, phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling, bin, drying: drying.length, mastery: G.mastery }),
-    snap, applySnap, startHost, startGuest, remoteIn, guestResult, myLook, myBoosts, boostOf: i => BOOSTS.filter(id => pHas(players[i], id)), coop: () => ({ remote: !!remote, guest: !!guest, phase, busy: hostBusy }),
+    tools: () => TOOLS, snap, applySnap, startHost, startGuest, remoteIn, guestResult, myLook, myBoosts, boostOf: i => BOOSTS.filter(id => pHas(players[i], id)), coop: () => ({ remote: !!remote, guest: !!guest, phase, busy: hostBusy }),
     stopHost: () => { remote = null; },
     endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y, i) => { const p = players[i || 0]; p.x = x; p.y = y; }, players: () => players,
     bump: (k, i) => as(players[i || 0], () => bump(k)), pickLayout, layoutQ: () => layoutGame, tool, guide: guideTarget, hook: () => ({ stats: G.stats, badges: G.badges, daily: G.daily, looks: G.looks, days: G.days }),

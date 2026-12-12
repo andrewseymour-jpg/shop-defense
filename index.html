@@ -90,7 +90,7 @@ button.big{flex-shrink:0}
 .form{display:flex;gap:10px;align-items:flex-end;justify-content:center;flex-wrap:wrap;margin:12px 0}.form label{display:flex;flex-direction:column;text-align:left;font-weight:800;font-size:13px;gap:3px}
 .form input,.coop input{font:inherit;font-size:18px;padding:7px 10px;border:3px solid #e2c48e;border-radius:10px;width:150px;background:#fff;color:#3b2a1e}.form input:focus,.coop input:focus{outline:none;border-color:#d9483b}
 .err{color:#d9483b;font-weight:800;min-height:20px;margin-top:4px}.note{margin-top:10px;font-size:12px;color:#7a5a3a;background:#f5ead2;border-radius:8px;padding:5px 8px}
-.lb{max-height:190px;overflow:auto;margin:4px 0}.lb table{width:100%;border-collapse:collapse;font-size:15px}.lb td{padding:4px 8px;border-bottom:1px solid #ecdcbc;text-align:left}.lb td:first-child{width:36px;color:#b08a5a;font-weight:800}.lb td:last-child{text-align:right;font-weight:800}.lb tr.me td{background:#fff1c2}
+.lb{max-height:190px;overflow:auto;margin:4px 0}.lb table{width:100%;border-collapse:collapse;font-size:15px}.lb td{padding:4px 8px;border-bottom:1px solid #ecdcbc;text-align:left}.lb td:first-child{width:36px;color:#b08a5a;font-weight:800}.lb td:last-child{text-align:right;font-weight:800}.lb tr.me td{background:#fff1c2}#ovBoard{z-index:4}.qLevels{gap:8px;justify-content:center;margin:6px 0 10px;flex-wrap:wrap}.qLevels button{font-size:16px;padding:7px 14px}.bCards{display:flex;gap:12px;margin:8px 0}.bCard{flex:1;background:#fff;border:3px solid #ecdcbc;border-radius:14px;padding:10px 12px;text-align:left}.bCard h3{margin:0 0 6px;font-size:18px}.bStat{display:flex;justify-content:space-between;font-size:14px;padding:2px 0}.bStat b{color:#3b2a1e}.bBar{height:14px;background:#efe3c8;border-radius:7px;overflow:hidden;margin:4px 0 2px}.bBar i{display:block;height:100%;background:linear-gradient(90deg,#5cd16a,#3aa55a)}.bGoal{font-size:13px;color:#7a5a3a;margin-top:8px}
 .coop{display:flex;gap:14px;justify-content:center;align-items:center;flex-wrap:wrap}.coop input{width:120px;text-transform:uppercase;margin-right:6px}
 #coopBanner{display:none;position:absolute;top:52px;left:50%;transform:translateX(-50%);background:rgba(40,26,14,.85);color:#ffd166;font:16px "Lilita One",sans-serif;padding:5px 14px;border-radius:10px;z-index:4;pointer-events:none}
 #ovCoop{z-index:6}
@@ -103,6 +103,7 @@ button.big{flex-shrink:0}
   <div class="ov" id="ovSum"><div class="panel" style="text-align:center;min-width:420px" id="sumBody"></div></div>
   <div class="ov" id="ovBook"><div class="panel" style="width:860px;text-align:center"><div class="row" style="justify-content:space-between;margin:0"><h2>Shop book</h2><button class="big" id="bookClose">Close</button></div><div id="bookBody"></div></div></div>
   <div class="ov" id="ovShop"><div class="panel" style="text-align:center;width:860px" id="shopBody"></div></div>
+  <div class="ov" id="ovBoard"><div class="panel" style="width:700px;text-align:center" id="boardBody"></div></div>
   <div class="ov" id="ovClass"><div class="panel" style="width:640px;text-align:center" id="classBody"></div></div>
   <div class="ov" id="ovCoop"><div class="panel" style="text-align:center;min-width:380px"><h2 id="coopText">Waiting...</h2><button class="big" id="coopLeave">Leave</button></div></div>
   <div class="ov" id="ovTitle"><div class="panel" id="titleBody"></div></div>
@@ -112,18 +113,18 @@ button.big{flex-shrink:0}
 </div></div>
 <script src="js/config.js?v=3"></script>
 <script src="js/iso.js?v=6"></script>
-<script src="js/art.js?v=8"></script>
+<script src="js/art.js?v=9"></script>
 <script src="js/art-siege.js?v=4"></script>
 <script src="js/fx.js?v=3"></script>
 <script src="js/scene.js?v=4"></script>
 <script src="js/closeup.js?v=3"></script>
 <script src="js/board.js?v=8"></script>
-<script src="js/siege.js?v=4"></script>
-<script src="js/hook.js?v=4"></script>
+<script src="js/siege.js?v=6"></script>
+<script src="js/hook.js?v=5"></script>
 <script src="js/book.js?v=2"></script>
-<script src="js/net.js?v=4"></script>
+<script src="js/net.js?v=5"></script>
 <script src="js/coop.js?v=4"></script>
-<script src="js/ui.js?v=17"></script>
-<script src="js/game.js?v=20"></script>
+<script src="js/ui.js?v=20"></script>
+<script src="js/game.js?v=25"></script>
 </body>
 </html>

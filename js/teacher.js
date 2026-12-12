@@ -50,7 +50,7 @@
   ];
   function ago(t) {
     if (!t) return "-"; const m = (Date.now() - new Date(t)) / 60000;
-    return m < 2 ? "just now" : m < 60 ? Math.round(m) + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago";
+    return m < 2 ? "just now" : m < 60 ? Math.round(m) + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : (Math.round(m / 1440) === 1 ? "1 day ago" : Math.round(m / 1440) + " days ago");
   }
   function draw() {
     $("cName").textContent = cls.name; $("cCode").textContent = cls.code;

@@ -152,7 +152,7 @@
       const next = G.level, wc = SD.Siege.waveCfg(G.level, G.wave);
       // in stock from its level, once its station is in the shop
       const list = SD.UPGRADES.filter(u => u.round <= next && (!SD.stockOk || SD.stockOk(u)));
-      const lv = G.level <= 5 ? "Level " + G.level + ": " + wc.scen.name + ", wave " + G.wave : "Endless: " + wc.scen.name + ", wave " + G.wave;
+      const lv = G.level <= 5 ? "Level " + G.level + ": " + wc.scen.name + ", Wave " + G.wave : "Endless: " + wc.scen.name + ", Wave " + G.wave;
       body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Tool store</h2><div class="row shopBtns" style="margin:0;gap:8px"><button class="big alt" id="shopHome">Home</button><button class="big alt" id="shopFull">Full screen</button><button class="big alt" id="shopBook">Shop book</button><button class="big" id="shopGo">Start wave</button></div></div>
         <div class="dim" style="text-align:left;margin-top:6px">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div>`;
       const dd = SD.Hook.daily();
@@ -272,6 +272,57 @@
     render(); show("ovClass", true);
     setKeys(e => { if (e.key === "Escape") { close(); return true; } return e.target && e.target.tagName === "INPUT" ? false : true; });
   }
+  // ---------- Leaderboard: you (your rank in each list) and your class as a team (totals and a shared goal) ----------
+  // Team goals step up as the class reaches them, so there is always a next one.
+  const TEAM_STEPS = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+  const nextStep = n => TEAM_STEPS.find(x => x > n) || Math.ceil((n + 1) / 100000) * 100000;
+  function board(G, onClose) {
+    const body = $("boardBody"), prev = keyHandler;
+    function close() { show("ovBoard", false); setKeys(prev); onClose && onClose(); }
+    const ses = SD.Net.session();
+    const head = t => `<div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">${t}</h2><button class="big" id="bClose">Close</button></div>`;
+    if (!ses) {
+      body.innerHTML = head("Leaderboard") + `<div class="dim" style="margin:18px 0">Join your class to see the leaderboard: how you are doing, and how your class is doing as a team.</div>
+        <button class="big" id="bJoin">Join my class</button>`;
+      $("bClose").onclick = close;
+      $("bJoin").onclick = () => { show("ovBoard", false); setKeys(prev); classPanel(G, onClose); };
+    } else {
+      body.innerHTML = head(esc(ses.className) + " leaderboard") + `<div id="bMain" class="dim" style="margin:18px 0">Loading...</div>`;
+      $("bClose").onclick = close;
+      SD.Net.leaderboard().then(list => draw(list)).catch(e => { const m = $("bMain"); if (m) m.textContent = e.message; });
+    }
+    const LISTS = [["best", "Furthest"], ["clean", "Clean boards"], ["stopped", "Enemies stopped"], ["badges", "Badges"]];
+    function draw(list) {
+      const m = $("bMain"); if (!m) return;
+      const me = list.find(s => s.me) || { name: ses.name, best: 0, clean: 0, stopped: 0, badges: 0 };
+      const rank = k => 1 + list.filter(s => (s[k] || 0) > (me[k] || 0)).length;
+      const val = (s, k) => k === "best" ? SD.Net.bestWords(s[k]) : (s[k] || 0);
+      const sum = k => list.reduce((a, s) => a + (s[k] || 0), 0);
+      const tStop = sum("stopped"), tClean = sum("clean"), gStop = nextStep(tStop), gClean = nextStep(tClean);
+      const bar = (n, g) => `<div class="bBar"><i style="width:${Math.min(100, n / g * 100)}%"></i></div>`;
+      let tab = lbSort === "best" || !LISTS.some(l => l[0] === lbSort) ? "best" : lbSort;
+      m.className = ""; m.innerHTML = `<div class="bCards">
+          <div class="bCard"><h3>You: ${esc(me.name)}</h3>
+            ${LISTS.map(([k, t]) => `<div class="bStat"><span>${t}</span><span><b>${esc(val(me, k))}</b> &nbsp;#${rank(k)} of ${list.length}</span></div>`).join("")}</div>
+          <div class="bCard"><h3>Our class: ${list.length} players</h3>
+            <div class="bStat"><span>Enemies stopped together</span><b>${tStop}</b></div>${bar(tStop, gStop)}
+            <div class="bGoal">Team goal: ${gStop}. Your part: ${me.stopped || 0}.</div>
+            <div class="bStat" style="margin-top:6px"><span>Clean boards together</span><b>${tClean}</b></div>${bar(tClean, gClean)}
+            <div class="bGoal">Team goal: ${gClean}. Your part: ${me.clean || 0}.</div></div>
+        </div>
+        <div class="tabs">${LISTS.map(([k, t]) => `<button data-s="${k}" class="${tab === k ? "on" : ""}">${t}</button>`).join("")}</div>
+        <div id="bList" class="lb"></div>`;
+      const fill = () => {
+        const k = tab, rows = list.slice().sort((a, b) => (b[k] || 0) - (a[k] || 0) || (a.name < b.name ? -1 : 1)).map((s, i) => ({ s, i })).filter(({ s, i }) => i < 10 || s.me);
+        $("bList").innerHTML = `<table>${rows.map(({ s, i }) => `<tr class="${s.me ? "me" : ""}"><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(val(s, k))}</td></tr>`).join("")}</table>`;
+        body.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.s === tab));
+      };
+      body.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { tab = lbSort = b.dataset.s; fill(); });
+      fill();
+    }
+    show("ovBoard", true);
+    setKeys(e => { const k = e.key.toLowerCase(); if (k === "escape" || k === "l") { close(); return true; } return true; });
+  }
   // ---------- Start screen: pick how to play. Class, book and full screen below. ----------
   // o: { next (words for where you're up to), onPlay(mode) }
   function title(G, o) {
@@ -289,16 +340,20 @@
         c.fillStyle = "#3c8dd6"; c.beginPath(); c.arc(76, 52, 3, 0, 7); c.fill();
       })
     };
+    // Two ways to play: Career (alone, your saved levels) and Quick game (endless waves, alone or online,
+    // starting at any level reached in Career). quick = showing the Quick game choices.
+    let quick = false, qLevel = Math.min(o.maxLevel || 1, 6);
     function render() {
       const ses = SD.Net.session(), host = SD.Coop.role() === "host", friend = SD.Coop.friend();
       const who = ses ? `In class <b>${esc(ses.className)}</b> as <b>${esc(ses.name)}</b>` : "Not in a class yet";
-      const onl = host && friend ? ["Start online game", "Your friend is here"] : host ? ["Online with a friend", "Room " + esc(SD.Coop.room()) + ": waiting"] : ["Online with a friend", ses ? "Two computers, a room code" : "Join your class first"];
+      if (host || friend) quick = true;
+      if (quick) return renderQuick(ses, host, friend, who);
       body.innerHTML = `<h1>Shop Defense</h1>
         <div class="tag1">Mill the wood. Build the defenses. Hold the fort.</div>
         <div class="who">${esc(o.next)}<span>${who}</span></div>
         <div class="modes">
-          <button class="mode${host ? "" : " last"}" id="tOne"><span class="key">1</span><b>Play alone</b><small>Arrow keys to move</small></button>
-          <button class="mode${host ? " last" : ""}" id="tOnline"><span class="key">2</span><b>${onl[0]}</b><small>${onl[1]}</small></button>
+          <button class="mode last" id="tOne"><span class="key">1</span><b>Career</b><small>Your own saved levels</small></button>
+          <button class="mode" id="tQuick"><span class="key">2</span><b>Quick game</b><small>Endless waves. Alone or with a friend</small></button>
         </div>
         <div class="row tRow">
           <button class="big alt" id="tClass">My class</button>
@@ -306,25 +361,55 @@
           <button class="big alt" id="tFull">${isFull() ? "Leave full screen" : "Full screen"}</button>
         </div>
         <div class="tFoot">Teacher? <a href="teacher.html">Open the teacher page</a></div>`;
-      [["tOne", "one"], ["tOnline", "online"]].forEach(([id, k]) => $(id).insertBefore(pics[k](), $(id).querySelector("b")));
-      $("tOne").onclick = () => play("one");
-      $("tOnline").onclick = () => host && friend ? play("one") : SD.UI.classPanel(G, render, () => play("one"));
-      $("tClass").onclick = () => SD.UI.classPanel(G, render, () => play("one"));
+      [["tOne", "one"], ["tQuick", "online"]].forEach(([id, k]) => $(id).insertBefore(pics[k](), $(id).querySelector("b")));
+      $("tOne").onclick = () => play("career");
+      $("tQuick").onclick = () => { quick = true; SD.FX.S.tick(); render(); };
+      $("tClass").onclick = () => SD.UI.classPanel(G, render, () => play("quick"));
       $("tBook").onclick = () => SD.Book.open(G, () => { setKeys(keys); render(); });
       $("tFull").onclick = () => { fullscreen(); setTimeout(render, 300); };
       setKeys(keys);
       setTimeout(() => { const b = $("tOne"); b && b.focus(); }, 30);
     }
+    function renderQuick(ses, host, friend, who) {
+      const max = o.maxLevel || 1, lv = [];
+      for (let l = 1; l <= Math.min(5, max); l++) lv.push([l, "Level " + l]);
+      if (max > 5) lv.push([6, "Endless"]);
+      const onl = host && friend ? ["Start with your friend", "Your friend is here"] : host ? ["With a friend online", "Room " + esc(SD.Coop.room()) + ": waiting"] : ["With a friend online", ses ? "Two computers, a room code" : "Join your class first"];
+      body.innerHTML = `<h1>Quick game</h1>
+        <div class="tag1">Endless waves, no level goals. Your Career stays where it is.</div>
+        <div class="who">Start at<span>${who}</span></div>
+        <div class="row qLevels">${lv.map(([l, t]) => `<button class="big ${l === qLevel ? "" : "alt"}" data-l="${l}">${t}</button>`).join("")}</div>
+        ${max < 5 ? `<div class="dim" style="font-size:13px">Reach more levels in Career to start further on.</div>` : ""}
+        <div class="modes">
+          <button class="mode${host ? "" : " last"}" id="tAlone"><span class="key">1</span><b>Play alone</b><small>Just you</small></button>
+          <button class="mode${host ? " last" : ""}" id="tOnline"><span class="key">2</span><b>${onl[0]}</b><small>${onl[1]}</small></button>
+        </div>
+        <div class="row tRow"><button class="big alt" id="tBack">Back</button></div>`;
+      $("tAlone").insertBefore(pics.one(), $("tAlone").querySelector("b"));
+      $("tOnline").insertBefore(pics.online(), $("tOnline").querySelector("b"));
+      body.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { qLevel = +b.dataset.l; SD.FX.S.tick(); render(); });
+      $("tAlone").onclick = () => play("quick");
+      $("tOnline").onclick = () => host && friend ? play("quick") : SD.UI.classPanel(G, render, () => play("quick"));
+      $("tBack").onclick = () => { quick = false; render(); };
+      setKeys(keys);
+      setTimeout(() => { const b = $("tAlone"); b && b.focus(); }, 30);
+    }
     function keys(e) {
       const k = e.key.toLowerCase();
-      if (k === "1") { play("one"); return true; }
-      if (k === "2" || k === "3") { $("tOnline").click(); return true; }
+      if (quick) {
+        if (k === "1") { $("tAlone").click(); return true; }
+        if (k === "2") { $("tOnline").click(); return true; }
+        if (k === "escape" || k === "backspace") { $("tBack").click(); return true; }
+        return false;
+      }
+      if (k === "1") { play("career"); return true; }
+      if (k === "2") { $("tQuick").click(); return true; }
       if (k === "c") { $("tClass").click(); return true; }
       if (k === "b") { $("tBook").click(); return true; }
       if (k === "f") { $("tFull").click(); return true; }
       return false;
     }
-    function play(mode) { show("ovTitle", false); setKeys(null); SD.FX.S.pick(); o.onPlay(mode); }
+    function play(mode) { show("ovTitle", false); setKeys(null); SD.FX.S.pick(); o.onPlay(mode, qLevel); }
     render(); show("ovTitle", true);
   }
 
@@ -425,7 +510,7 @@
       let lv = ""; for (let l = 1; l <= 6; l++) lv += `<option value="${l}"${l === w.level ? " selected" : ""}>${l <= 5 ? "Level " + l : "Endless"}</option>`;
       let wv = ""; for (let n = 1; n <= 3; n++) wv += `<option value="${n}"${n === w.wave ? " selected" : ""}>Wave ${n}</option>`;
       body.innerHTML = `<h2>Teacher tools</h2>
-        <div class="dim">Now: ${w.level <= 5 ? "Level " + w.level : "Endless"}, wave ${w.wave}. ${note || ""}</div>
+        <div class="dim">Now: ${w.level <= 5 ? "Level " + w.level : "Endless"}, Wave ${w.wave}. ${note || ""}</div>
         <div class="toolGrid">
           <button class="big alt" data-t="c100">+100 coins</button><button class="big alt" data-t="c1000">+1000 coins</button>
           <button class="big alt" data-t="nextWave">Next wave</button><button class="big alt" data-t="nextLevel">Next level</button>
@@ -479,5 +564,5 @@
 
   function closeAll() { ["ovShop", "ovSum", "ovClass", "ovBook", "ovMenu", "ovTitle"].forEach(id => show(id, false)); setKeys(null); }
 
-  SD.UI = { title, menu, fullscreen, isFull, fastener, summary, shop, onKey, busy: () => !!keyHandler, setKeys, getKeys: () => keyHandler, upgPic, spritePic, classPanel, closeAll };
+  SD.UI = { board, title, menu, fullscreen, isFull, fastener, summary, shop, onKey, busy: () => !!keyHandler, setKeys, getKeys: () => keyHandler, upgPic, spritePic, classPanel, closeAll };
 })();

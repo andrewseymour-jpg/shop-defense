@@ -118,13 +118,17 @@
       // green cross
       const gc = P(0.9, 0.5, 60); c.fillStyle = "#2b8a4a"; c.fillRect(gc[0] - 2, gc[1] - 8, 4, 10);
     }),
-    dust: (v) => I.sprite("dust2" + v, 1, 1, 130, (c, P) => {
+    dust: (v) => I.sprite("dust3" + v, 1, 1, 130, (c, P) => {
       if (v === "broom") {
-        box(c, P, 0.2, 0.1, 0, 0.6, 0.1, 6, "#d9483b");
-        const a = P(0.4, 0.15, 0), b = P(0.4, 0.15, 70);
-        c.lineCap = "round"; c.strokeStyle = OL; c.lineWidth = 6; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+        // a hook board on the wall, a push broom standing on its head, and a dustpan
+        box(c, P, 0.1, 0.02, 30, 0.8, 0.06, 26, "#c9a06a");
+        const a = P(0.45, 0.3, 8), t = P(0.45, 0.12, 78);
+        c.lineCap = "round"; c.strokeStyle = OL; c.lineWidth = 6; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(t[0], t[1]); c.stroke();
         c.strokeStyle = "#c9862b"; c.lineWidth = 3; c.stroke();
-        box(c, P, 0.2, 0.05, 0, 0.45, 0.2, 10, "#e3c08a");
+        box(c, P, 0.15, 0.22, 0, 0.6, 0.16, 4, "#3b2a1e");
+        box(c, P, 0.15, 0.22, 4, 0.6, 0.16, 6, "#a8743f");
+        box(c, P, 0.55, 0.55, 0, 0.35, 0.3, 3, "#5b636a");
+        box(c, P, 0.55, 0.78, 0, 0.35, 0.07, 9, "#5b636a");
         return;
       }
       if (v === "vac") {
@@ -364,16 +368,38 @@
     box(c, P, 0, 0, 66, 0.24, 0.24, 8, "#8b969c", { lw: 1.8 });
     box(c, P, 0, -0.5, 62, 0.24, 0.74, 12, "#aab4ba", { lw: 1.8 });
   });
-  function broom(ctx, sx, sy, vac) {
-    ctx.lineCap = "round";
+  // Push broom held in both hands (head on the floor in front, swings with sw -1..1), or a shop vac:
+  // a red canister on wheels behind, the hose to a wand in the hands, a nozzle on the floor
+  function broom(ctx, sx, sy, vac, face, sw) {
+    const f = face || 1, s = sw || 0;
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    const hx = sx + 7 * f, hy = sy - 30, fx = sx + (22 + s * 6) * f, fy = sy - 1;
     if (vac) {
-      ctx.strokeStyle = OL; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(sx + 6, sy - 30); ctx.lineTo(sx + 22, sy - 2); ctx.stroke();
-      ctx.strokeStyle = "#555"; ctx.lineWidth = 4; ctx.stroke();
-      ctx.fillStyle = "#333"; ctx.fillRect(sx + 14, sy - 4, 16, 6); return;
+      const cx = sx - 15 * f, cy = sy - 2;
+      // hose
+      ctx.strokeStyle = OL; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(cx + 4 * f, cy - 14); ctx.bezierCurveTo(cx - 6 * f, cy - 40, hx - 10 * f, hy - 18, hx, hy); ctx.stroke();
+      ctx.strokeStyle = "#5b636a"; ctx.lineWidth = 4; ctx.stroke();
+      // canister on wheels
+      ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.beginPath(); ctx.ellipse(cx, cy + 1, 12, 4, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#d9483b"; ctx.strokeStyle = OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(cx - 9, cy - 20, 18, 18, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#3b3f44"; ctx.beginPath(); ctx.roundRect(cx - 10, cy - 24, 20, 6, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(cx - 6, cy - 17, 3, 11);
+      ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(cx - 6, cy, 2.5, 0, 7); ctx.arc(cx + 6, cy, 2.5, 0, 7); ctx.fill();
+      // wand and nozzle
+      ctx.strokeStyle = OL; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(fx, fy - 3); ctx.stroke();
+      ctx.strokeStyle = "#aab4ba"; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = "#3b3f44"; ctx.strokeStyle = OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(fx - 9, fy - 5, 18, 6, 2); ctx.fill(); ctx.stroke();
+      return;
     }
-    ctx.strokeStyle = OL; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(sx + 2, sy - 46); ctx.lineTo(sx + 20, sy - 4); ctx.stroke();
+    // handle
+    ctx.strokeStyle = OL; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(hx - 4 * f, hy - 12); ctx.lineTo(fx, fy - 7); ctx.stroke();
     ctx.strokeStyle = "#c9862b"; ctx.lineWidth = 3; ctx.stroke();
-    ctx.fillStyle = "#e3c08a"; ctx.strokeStyle = OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(sx + 12, sy - 8, 18, 8, 3); ctx.fill(); ctx.stroke();
+    // hands on the handle
+    ctx.fillStyle = "#f2c6a0"; ctx.strokeStyle = OL; ctx.lineWidth = 1.5;
+    for (const t of [0.1, 0.38]) { const x = hx - 4 * f + (fx - hx + 4 * f) * t, y = hy - 12 + (fy - 7 - hy + 12) * t; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); ctx.stroke(); }
+    // head: a wood block with bristles
+    ctx.fillStyle = "#3b2a1e"; for (let i = -10; i <= 10; i += 2.5) ctx.fillRect(fx + i - 0.6, fy - 4, 1.3, 5);
+    ctx.fillStyle = "#a8743f"; ctx.strokeStyle = OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(fx - 13, fy - 10, 26, 6, 2); ctx.fill(); ctx.stroke();
   }
 
   SD.Art = { STATIONS, pal, gatePost, flag, wall, brace, catapultBase, person, raider, boardItem, dustPile, duct, broom, SPEC, rr };
