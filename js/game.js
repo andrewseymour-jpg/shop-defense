@@ -1071,6 +1071,10 @@
     }
     for (const k of PROC) {
       const st = stations[k], s = ST[k];
+      // dust meter: while a tool is in use, or while you stand at a dusty one
+      if (phase === "build" && k !== "layout" && owned(k) && ((st.board && !st.done) || (st.dust > 0.05 && (near.includes(k) || players.some(pl => pl.push.k === k))))) {
+        const q = stPos(k, s.top + 34); dustMeter(q[0] + 26, q[1] + 20, st.dust, st.clog);
+      }
       if (!st.board) continue;
       const p = stPos(k, s.top + 34);
       if (st.blocked) { gearIcon(p[0], p[1] - 6, st.blocked); continue; }
@@ -1107,6 +1111,28 @@
   function ring(x, y, f, col) {
     ctx.lineWidth = 5; ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke();
     ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, f)); ctx.stroke();
+  }
+  // Vertical dust meter: green at the bottom, yellow, red at the top (clogged at 1)
+  const METER_W = 11, METER_H = 48;
+  let meterCv = null;
+  function dustMeter(x, y, f, clog) {
+    if (!meterCv) {
+      const [cv2, c] = I.canvas(METER_W + 4, METER_H + 4);
+      c.fillStyle = "#3b2a1e"; A.rr(c, 0, 0, METER_W + 4, METER_H + 4, 4);
+      const g = c.createLinearGradient(0, METER_H + 2, 0, 2);
+      g.addColorStop(0, "#4cc35a"); g.addColorStop(0.42, "#7fd04e"); g.addColorStop(0.55, "#f2d032"); g.addColorStop(0.78, "#f28a2e"); g.addColorStop(1, "#e8402f");
+      c.fillStyle = g; c.fillRect(2, 2, METER_W, METER_H);
+      meterCv = cv2;
+    }
+    const v = Math.max(0, Math.min(1, f)), bx = I.snap(x - METER_W / 2 - 2), by = I.snap(y - METER_H - 2);
+    // empty part dark, filled part shows the colours up to the level
+    ctx.fillStyle = "#3b2a1e"; A.rr(ctx, bx, by, METER_W + 4, METER_H + 4, 4);
+    ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.fillRect(bx + 2, by + 2, METER_W, METER_H);
+    const fh = METER_H * v, R = I.RES;
+    if (fh > 0) ctx.drawImage(meterCv, 2 * R, (2 + METER_H - fh) * R, METER_W * R, fh * R, bx + 2, by + 2 + METER_H - fh, METER_W, fh);
+    ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(bx + 2, by + 2 + METER_H * 0.5, METER_W, 1);
+    if (clog || v >= 1) { const a = 0.5 + 0.5 * Math.sin(clock * 10); ctx.strokeStyle = `rgba(255,90,70,${a})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.roundRect(bx - 1, by - 1, METER_W + 6, METER_H + 6, 5); ctx.stroke(); }
+    else if (v >= 0.5) { ctx.fillStyle = "#f2d032"; ctx.font = "900 12px Nunito, sans-serif"; ctx.textAlign = "center"; ctx.fillText("!", bx + METER_W / 2 + 2, by - 3); }
   }
   function tickMark(x, y) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 5, y); ctx.lineTo(x - 1, y + 4); ctx.lineTo(x + 6, y - 4); ctx.stroke(); }
   function gearIcon(x, y, what) {
