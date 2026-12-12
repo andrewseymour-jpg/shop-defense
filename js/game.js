@@ -895,9 +895,66 @@
       else if (sl.layers.length < 3) lines.push({ text: "Room for " + (3 - sl.layers.length) + " more" });
       return { mx, my, t: 0, title: sl.layers.length ? "Wall (" + sl.layers.length + " of 3)" : "Gap", lines };
     }
-    return null;
+    return stationInfo(mx, my);
+  }
+  // Tool ID: click a station for a close-up of its tool, the name and what it does in the shop
+  const TOOL_WORDS = {
+    "Jack plane": "Planes an edge straight and square, by hand.", "6 in. jointer": "Flattens one face and squares an edge of a board.", "8 in. jointer": "Flattens one face and squares an edge of a board. Wider boards fit.",
+    "Smoothing plane": "Smooths the face of a board, by hand.", "Planer": "Makes a board flat and the same thickness all along.", "Floor planer": "Makes a board flat and the same thickness all along. Big and fast.",
+    "Rip saw": "Cuts a board along the grain, to width.", "Circular saw": "A handheld power saw for long straight cuts.", "Table saw": "Rips boards to width along the fence. Always use a push stick.",
+    "Crosscut saw": "Cuts across the grain, to length.", "Back saw": "A stiff saw for neat, square cuts to length.", "Mitre saw": "Chops boards to length, square or at an angle.",
+    "Coping saw": "A thin blade in a D frame for cutting curves by hand.", "Jig saw": "A handheld power saw that cuts curves.", "Scroll saw": "Cuts tight curves with a fine blade that goes up and down.", "Band saw": "A loop of blade that cuts curves fast.",
+    "Brace and bit": "Bores holes by hand: turn the handle.", "Cordless drill": "Drills holes and drives screws.", "Drill press": "Drills straight, square holes every time.",
+    "Chisel and mallet": "Cuts joints by hand. Keep the bevel toward the waste.", "Router": "A fast spinning bit that cuts grooves and joints.", "Router table": "A router under a table: slide the board past the bit.", "CNC router": "A computer moves the router to cut the shape.",
+    "Broom": "Sweeps up sawdust so machines don't clog.", "Shop vac": "Sucks up dust and unclogs machines.", "Dust collector": "Pulls dust out of the machines through pipes.", "Cyclone": "Spins the chips out first, so the filter keeps pulling strong.",
+    Lumber: "Grab a rough board here to start.", Scrap: "Toss ruined boards here.", "Safety gear": "Glasses for power tools, ear muffs for loud ones.", "Drying rack": "Wet boards dry here before you use them.",
+    Layout: "Measure and mark the board with a tape and square."
+  };
+  const FASTEN = { brad: ["Brad nailer", "Shoots small nails to join boards fast."], drill: ["Drill and screws", "Screws hold boards tight and can come apart."], hand: ["Hammer and nails", "Nails join the boards. Hit them square."] };
+  function stationInfo(mx, my) {
+    const X = wx(mx), Y = wy(my); let best = null, bd = 1e9;
+    for (const k in ST) {
+      if (!owned(k)) continue;
+      const s = ST[k], c = I.toScreen(s.x + s.w / 2, s.y + s.d / 2, s.top * 0.5), d = Math.hypot(X - c[0], Y - c[1]);
+      if (d < 26 + 18 * Math.max(s.w, s.d) && d < bd) { bd = d; best = k; }
+    }
+    if (!best) return null;
+    const t = tool(best), pic = best === "rack" ? A.STATIONS.rack("", 6) : A.STATIONS[best](t.v);
+    if (best === "assembly") { const f = FASTEN[t.v.replace("J", "")] || FASTEN.hand; return { mx, my, t: 0, pic, title: "Assembly: " + f[0], lines: [{ text: "Put the boards together here to build a defense. " + f[1] }] }; }
+    const name = best === "dust" && t.v === "broom" ? "Broom" : t.name;
+    return { mx, my, t: 0, pic, title: name, lines: [{ text: TOOL_WORDS[name] || TOOL_WORDS[ST[best].label] || "" }] };
+  }
+  // the drawn part of a sprite (in canvas pixels), found once and kept on the sprite
+  function picBox(spr) {
+    if (spr.bb) return spr.bb;
+    const c = spr.cv, d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+    for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) if (d[(y * c.width + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return (spr.bb = x1 > x0 ? [x0, y0, x1 - x0 + 2, y1 - y0 + 2] : [0, 0, c.width, c.height]);
+  }
+  function wrapText(text, maxW) {
+    const out = []; let line = "";
+    for (const w of text.split(" ")) { const tryL = line ? line + " " + w : w; if (ctx.measureText(tryL).width > maxW && line) { out.push(line); line = w; } else line = tryL; }
+    if (line) out.push(line); return out;
+  }
+  function drawToolCard(dt) {
+    info.t += dt; if (info.t > 7) { info = null; return; }
+    ctx.font = "800 13px Nunito"; const lines = wrapText(info.lines[0].text, 180);
+    const w = 340, h = Math.max(124, 44 + lines.length * 18), x = Math.max(8, Math.min(W - w - 8, info.mx + 16)), y = Math.max(52, Math.min(H - h - 8, info.my - h / 2));
+    ctx.globalAlpha = Math.min(1, (7 - info.t) * 2);
+    ctx.fillStyle = "rgba(255,247,230,.97)"; A.rr(ctx, x, y, w, h, 10); ctx.strokeStyle = "#c9a46a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.stroke();
+    // close-up: the station's sprite, scaled to fit a light box
+    const bw = 128, bh = h - 16;
+    ctx.fillStyle = "#e9f1f4"; A.rr(ctx, x + 8, y + 8, bw, bh, 8);
+    const cv2 = info.pic.cv, bb = picBox(info.pic), k = Math.min((bw - 12) / bb[2], (bh - 12) / bb[3], 2.4 * cv2.w / cv2.width); // at most 2.4 times its normal size
+    ctx.drawImage(cv2, bb[0], bb[1], bb[2], bb[3], x + 8 + bw / 2 - bb[2] * k / 2, y + 8 + bh / 2 - bb[3] * k / 2, bb[2] * k, bb[3] * k);
+    ctx.textAlign = "left"; ctx.fillStyle = "#3b2a1e"; ctx.font = "18px 'Lilita One'";
+    const tl = wrapText(info.title, 180); tl.slice(0, 2).forEach((t, i) => ctx.fillText(t, x + 146, y + 26 + i * 20));
+    ctx.font = "800 13px Nunito"; lines.forEach((l, i) => ctx.fillText(l, x + 146, y + 30 + Math.min(2, tl.length) * 20 + i * 18));
+    ctx.globalAlpha = 1;
   }
   function drawInfo(dt) {
+    if (info && info.pic) return drawToolCard(dt);
     if (!info) return; info.t += dt; if (info.t > 6) { info = null; return; }
     const w = 230, h = 34 + info.lines.length * 22, x = Math.max(8, Math.min(W - w - 8, info.mx + 16)), y = Math.max(52, Math.min(H - h - 8, info.my - h / 2));
     ctx.globalAlpha = Math.min(1, (6 - info.t) * 2);
@@ -2000,7 +2057,7 @@
   // Test hooks
   SD.Game = {
     enemies: () => raiders, state: () => ({ level: G.level, wave: G.wave, placeQ: placeQ.length, phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling, bin, drying: drying.length, mastery: G.mastery }),
-    tools: () => TOOLS, snap, applySnap, startHost, startGuest, remoteIn, guestResult, myLook, myBoosts, boostOf: i => BOOSTS.filter(id => pHas(players[i], id)), coop: () => ({ remote: !!remote, guest: !!guest, phase, busy: hostBusy }),
+    tools: () => TOOLS, ST, snap, applySnap, startHost, startGuest, remoteIn, guestResult, myLook, myBoosts, boostOf: i => BOOSTS.filter(id => pHas(players[i], id)), coop: () => ({ remote: !!remote, guest: !!guest, phase, busy: hostBusy }),
     stopHost: () => { remote = null; },
     endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y, i) => { const p = players[i || 0]; p.x = x; p.y = y; }, players: () => players,
     bump: (k, i) => as(players[i || 0], () => bump(k)), pickLayout, layoutQ: () => layoutGame, tool, guide: guideTarget, hook: () => ({ stats: G.stats, badges: G.badges, daily: G.daily, looks: G.looks, days: G.days }),
