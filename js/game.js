@@ -16,8 +16,8 @@
     dry: { x: -5, y: 8.4, w: 1, d: 1.4, top: 56, label: "Drying rack", own: "dry" },
     jointer: { x: -2.5, y: 0, w: 2, d: 1, top: 40, code: "J", stage: 3 },
     planer: { x: 1, y: 0, w: 2, d: 1, top: 40, code: "P", stage: 3 },
-    dust: { x: 4.5, y: 0, w: 1, d: 1, top: 40, label: "Dust", stage: 3 },
-    router: { x: 7.6, y: 0, w: 1.2, d: 1, top: 34, code: "M", stage: 7 },
+    dust: { x: 8.9, y: 0, w: 1, d: 1, top: 40, label: "Dust", stage: 3 },
+    router: { x: 5.8, y: 0, w: 1.2, d: 1, top: 34, code: "M", stage: 7 },
     rip: { x: -2, y: 3.5, w: 2, d: 2, top: 36, code: "R", stage: 4 },
     layout: { x: 1.5, y: 3.5, w: 2, d: 1, top: 36, code: "L", label: "Layout", stage: 2 },
     drill: { x: 5.5, y: 3.5, w: 1, d: 1.2, top: 34, code: "D", stage: 7 },
@@ -172,10 +172,10 @@
   const waveName = () => G.level <= 5 ? "Wave " + G.wave + " of " + SG.WAVES_PER_LEVEL : "Wave " + G.wave;
   const recipeOpen = id => SD.RECIPES[id].round <= G.level && Object.keys(SD.RECIPES[id].parts || {}).every(c => owned(CODE_ST[c]));
 
-  // Two players: more lumber and more raiders
+  // Two players: more raiders (the lumber rack never runs out)
   function twoCfg(c) {
     const e = {}; for (const t in c.enemies) e[t] = Math.ceil(c.enemies[t] * 1.3);
-    return Object.assign({}, c, { lumber: c.lumber + 3, enemies: e });
+    return Object.assign({}, c, { enemies: e });
   }
   function startBuild(retry) {
     cfg = SG.waveCfg(G.level, G.wave);
@@ -184,8 +184,7 @@
     setPlayers(); players.forEach(p => { p.gear = {}; p.tool = null; p.gearDone = false; });
     for (const k in stations) stations[k].dust = 0;
     slots.forEach((s, i) => { s.gap = GAP_ORDER.indexOf(i) < cfg.gaps; });
-    const n = cfg.lumber + (G.has("cart") ? 2 : 0);
-    if (!retry) for (let i = 0; i < n; i++) lumber.push(SD.randomBoard(cfg));
+    lumber = []; restock();
     if (G.level === 1 && G.wave === 1 && firstBoard && !retry) { player.carry = new SD.Board({}); firstBoard = false; }
     roundStats = { stopped: 0, broke: 0, clean: 0, close: 0, early: 0, patched: 0, power: false, t0: performance.now(), gear: false };
     roundStartCoins = G.coins;
@@ -230,8 +229,8 @@
     // dust collector pipe along the back wall, with drops to the jointer and planer
     if (G.has("dc") || G.has("cyclone")) {
       const P3 = (x, y, z) => I.toScreen(x, y, z), j = ST.jointer.x + 0.3, d = ST.dust.x + 0.5;
-      I.box(g, P3, j, -0.2, 58, d - j, 0.24, 12, "#aab4ba", { lw: 1.8 });
-      for (const x of [j, ST.planer.x + 0.3]) I.box(g, P3, x, -0.2, 40, 0.24, 0.24, 18, "#aab4ba", { lw: 1.8 });
+      I.box(g, P3, j, -0.2, 64, d - j, 0.24, 9, "#aab4ba", { lw: 1.8 });
+      for (const x of [j, ST.planer.x + 0.3]) I.box(g, P3, x, -0.2, 40, 0.24, 0.24, 24, "#aab4ba", { lw: 1.8 });
     }
     return c;
   }
@@ -382,8 +381,7 @@
     if (k === "dust") return dustStation();
     if (k === "rack") {
       if (handsFull()) return say(k, "Hands full");
-      if (!lumber.length) return say(k, "No lumber left");
-      player.carry = lumber.shift(); S.pick(); say(k, describe(player.carry), player.carry.wet && G.has("meter") ? "#8fd3ff" : "#fff");
+      player.carry = lumber.shift(); restock(); S.pick(); say(k, describe(player.carry), player.carry.wet && G.has("meter") ? "#8fd3ff" : "#fff");
       return;
     }
     if (k === "scrap") { if (c) { player.carry = null; S.drop(); const p = stPos(k); FX.emit("chip", p[0], p[1] - 20, 8); say(k, "Scrapped"); } return; }
@@ -415,6 +413,8 @@
       if (st.board && st.done) { player.carry = st.board; st.board = null; st.done = false; feedNext(k); S.pick(); return; }
     }
   }
+  // The lumber rack never runs out: it always holds a few boards from this wave's mix
+  function restock() { while (lumber.length < 12) lumber.push(SD.randomBoard(cfg)); }
   function loadOn(k, b) {
     const st = stations[k];
     st.board = b; st.work = 0; st.done = false;
@@ -912,7 +912,7 @@
     for (const k of PROC) if (stations[k].board && present(k) && !stations[k].done) return k;
     if (drying.some(d => !d.b.wet)) return "dry";
     if (assembling && tool("assembly").kind !== "machine") return "assembly";
-    return lumber.length ? "rack" : null;
+    return "rack";
   }
   // which special part the current recipe still needs that this board could carry
   function partNeeded(b) {
@@ -1127,8 +1127,7 @@
       const m = Math.max(0, Math.ceil(time)), s = Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
       const pulse = time < 20 ? 1 + Math.abs(Math.sin(clock * 6)) * 0.25 : 1;
       ctx.textAlign = "center"; label(s, 240, 32, time < 20 ? "#ff8a7a" : "#fff", Math.round(26 * pulse));
-      label("Boards " + lumber.length, 330, 30, "#e3c08a", 16);
-      if (streak > 1) label("Streak x" + streak, 430, 30, "#ffd166", 16);
+      if (streak > 1) label("Streak x" + streak, 360, 30, "#ffd166", 16);
       Object.keys(SD.RECIPES).forEach((id, i) => {
         const R = SD.RECIPES[id], x = RX + i * RW, on = recipe === id, lock = !recipeOpen(id);
         ctx.fillStyle = lock ? "rgba(255,255,255,.08)" : on ? "#ffd166" : "rgba(255,255,255,.18)"; A.rr(ctx, x, 5, RW - 4, 36, 8);
@@ -1253,7 +1252,7 @@
     moveCam(dt);
     const [ox, oy] = FX.offset();
     ctx.save(); ctx.translate(Math.round(ox - cam.x), Math.round(oy - cam.y));
-    ctx.drawImage(bg, -BGX, -BGY); drawWorld(); FX.draw(ctx); drawOverlays();
+    ctx.drawImage(bg, -BGX, -BGY); SD.Scene.clockHands(ctx); drawWorld(); FX.draw(ctx); drawOverlays();
     ctx.restore();
     if (layoutGame) drawLayoutGame();
     if (cfg.scen.rain && phase !== "shop") SG.rain(ctx, clock);

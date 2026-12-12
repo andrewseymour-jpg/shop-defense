@@ -178,17 +178,52 @@
     g.fillStyle = "rgba(80,50,20,.35)";
     for (let i = 0; i < 26; i++) for (let j = 0; j < 4; j++) { const p = T(-2.8 + i * 0.25, 0, 28 + j * 10); g.fillRect(p[0] - 1, p[1] - 1, 2, 2); }
     toolShapes(g);
-    // a clock and a safety sign
-    const ck = T(4.6, 0, 62); g.fillStyle = "#fff7e6"; g.strokeStyle = OL; g.lineWidth = 2.4; g.beginPath(); g.ellipse(ck[0], ck[1], 10, 11, 0, 0, 7); g.fill(); g.stroke();
-    g.lineWidth = 1.8; line(g, ck, [ck[0], ck[1] - 7]); line(g, ck, [ck[0] + 5, ck[1] + 2]);
+    // the wall clock (its hands are drawn each frame: clockHands) and a safety sign
+    clockFace(g);
     g.__m = g.getTransform();
-    wallText(g, T(8.0, 0, 52), [0.894, 0.447], "SAFETY FIRST", 12, "#fff", "#d9483b");
+    wallText(g, T(3.85, 0, 50), [0.894, 0.447], "SAFETY FIRST", 11, "#fff", "#d9483b");
     wallText(g, T(X0, 9.3, 50), [0.894, -0.447], "GLASSES ON", 11, "#3b2a1e", "#ffd166");
     // light through the windows
     lightPatch(g, [T(-4.5, 0.2), T(-3.3, 0.2), T(-2.6, 2.6), T(-3.8, 2.6)]);
     lightPatch(g, [T(5.9, 0.2), T(7.3, 0.2), T(8.0, 2.4), T(6.6, 2.4)]);
     lightPatch(g, [T(X0 + 0.2, 4.6), T(X0 + 0.2, 6.6), T(X0 + 2.6, 7.3), T(X0 + 2.6, 5.3)]);
   }
+  // ---------- Wall clock: a round school clock flat on the back wall ----------
+  const CLOCK = { x: 7.62, z: 44, r: 15 };
+  // draw in the wall's plane: local x runs along the wall, local y straight down
+  function onWall(g, fn) {
+    const o = T(CLOCK.x, 0, CLOCK.z); g.save(); g.transform(0.894, 0.447, 0, 1, o[0], o[1]); fn(g); g.restore();
+  }
+  function clockFace(g) {
+    const R = CLOCK.r;
+    onWall(g, c => {
+      c.fillStyle = "rgba(60,30,10,.3)"; c.beginPath(); c.arc(2.5, 2.5, R + 4, 0, 7); c.fill();          // shadow on the wall
+      c.fillStyle = "#3b2a1e"; c.beginPath(); c.arc(0, 0, R + 4, 0, 7); c.fill();                         // dark rim
+      c.fillStyle = "#c9862b"; c.beginPath(); c.arc(0, 0, R + 2.6, 0, 7); c.fill();                       // brass ring
+      c.strokeStyle = "rgba(255,230,160,.8)"; c.lineWidth = 1.2; c.beginPath(); c.arc(0, 0, R + 1.8, Math.PI * 1.05, Math.PI * 1.6); c.stroke();
+      const fg = c.createRadialGradient(-4, -5, 2, 0, 0, R); fg.addColorStop(0, "#ffffff"); fg.addColorStop(1, "#efe6d2");
+      c.fillStyle = fg; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill();
+      c.strokeStyle = OL; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, R + 4, 0, 7); c.stroke();
+      c.lineWidth = 1; c.beginPath(); c.arc(0, 0, R, 0, 7); c.stroke();
+      // hour marks, thicker at 12, 3, 6 and 9; little minute dots
+      c.strokeStyle = "#3b2a1e"; c.lineCap = "round";
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, big = i % 3 === 0, r0 = R - (big ? 5 : 3.5); c.lineWidth = big ? 2 : 1.2; c.beginPath(); c.moveTo(Math.sin(a) * r0, -Math.cos(a) * r0); c.lineTo(Math.sin(a) * (R - 1.5), -Math.cos(a) * (R - 1.5)); c.stroke(); }
+      c.fillStyle = "#d9483b"; c.font = '5px "Lilita One", sans-serif'; c.textAlign = "center"; c.fillText("SHOP", 0, 7);
+    });
+  }
+  // the hands show the real time of day (a few lines each frame)
+  function clockHands(ctx) {
+    const d = new Date(), s = d.getSeconds() + d.getMilliseconds() / 1000, m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60;
+    onWall(ctx, c => {
+      const hand = (a, len, w, col, back) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = "round"; c.beginPath(); c.moveTo(-Math.sin(a) * back, Math.cos(a) * back); c.lineTo(Math.sin(a) * len, -Math.cos(a) * len); c.stroke(); };
+      hand(h * Math.PI / 6, 7.5, 3, "#2a1a10", 1.5);
+      hand(m * Math.PI / 30, 11.5, 2, "#2a1a10", 2);
+      hand(Math.floor(s) * Math.PI / 30, 12.5, 1, "#d9483b", 3.5);   // the second hand ticks
+      c.fillStyle = "#d9483b"; c.beginPath(); c.arc(0, 0, 1.8, 0, 7); c.fill();
+      c.fillStyle = "rgba(255,255,255,.35)"; c.beginPath(); c.ellipse(-5, -7, 6, 3, -0.5, 0, 7); c.fill();  // glass shine
+    });
+  }
+
   // simple tool outlines hung on the pegboard
   function toolShapes(g) {
     g.lineCap = "round";
@@ -210,5 +245,5 @@
 
   // under the background, in case the camera shows past its edge
   function drawSky(ctx) { ctx.fillStyle = "#6cbd4c"; ctx.fillRect(0, 0, 960, 540); }
-  SD.Scene = { drawSky, outdoors, grass, floor, wallShade, slab, shadow, walls, tree, rng };
+  SD.Scene = { clockHands, drawSky, outdoors, grass, floor, wallShade, slab, shadow, walls, tree, rng };
 })();

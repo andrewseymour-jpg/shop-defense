@@ -124,7 +124,6 @@
     { id: "cyclone", sec: "Dust", st: "dust", name: "Cyclone collector", tag: "dust", price: 80, round: 4, need: "dc", note: "All machines. Big bin." },
     { id: "meter", sec: "Wood", st: "layout", name: "Moisture meter", tag: "quality", price: 25, round: 2, note: "Shows wet boards." },
     { id: "dry", sec: "Wood", st: "layout", name: "Drying rack", tag: "quality", price: 30, round: 2, note: "Wet boards dry on stickers." },
-    { id: "cart", sec: "Wood", st: "rack", name: "Lumber cart", tag: "waste", price: 40, round: 3, note: "Two more boards each round." },
     { id: "stop", sec: "Automation", st: "layout", name: "Stop block", tag: "auto", price: 20, round: 2, need: "mitre", skill: ["L", 3, "Mark 3 boards on the line"], note: "Mitre saw cuts to length. No marking." },
     { id: "infeed", sec: "Automation", st: "planer", name: "Planer infeed table", tag: "auto", price: 40, round: 3, need: "bplaner", skill: ["P", 6, "Plane 6 boards"], note: "Line up 3 more boards." },
     { id: "feeder", sec: "Automation", st: "rip", name: "Power feeder", tag: "auto", price: 60, round: 4, need: "tablesaw", skill: ["R", 4, "Rip 4 boards"], note: "Table saw runs by itself." },

@@ -10,6 +10,7 @@
     { id: "rams", name: "Battering rams", note: "Rams hit hard. Stop them early." },
     { id: "siege", name: "Full siege", note: "Everything at once. Siege towers!" }
   ];
+  // g: gaps in the wall to fill, l: (not used now: the lumber rack never runs out), e: enemies
   const WAVES = {
     // Level 1 starts slow: one wall, a few raiders, then a little more each wave
     1: [{ g: 1, l: 4, e: { raider: 2 } }, { g: 1, l: 5, e: { raider: 3 } }, { g: 2, l: 8, e: { raider: 4 } }],
