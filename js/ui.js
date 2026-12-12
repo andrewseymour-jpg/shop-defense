@@ -273,7 +273,7 @@
     setKeys(e => { if (e.key === "Escape") { close(); return true; } return e.target && e.target.tagName === "INPUT" ? false : true; });
   }
   // ---------- Start screen: pick how to play. Class, book and full screen below. ----------
-  // o: { next (words for where you're up to), mode ("one" | "two"), onPlay(mode) }
+  // o: { next (words for where you're up to), onPlay(mode) }
   function title(G, o) {
     const body = $("titleBody");
     const P = SD.Art.person;
@@ -282,7 +282,6 @@
     const p2 = { shirt: "#8e44ad", apron: "#4a6a9a", hat: "hatCap", hatCol: "#3c8dd6" };
     const pics = {
       one: () => pic(150, 92, c => { kid(c, 75, 86, 1, me); }),
-      two: () => pic(150, 92, c => { kid(c, 50, 86, 0.95, me); kid(c, 102, 86, 0.95, p2); }),
       online: () => pic(150, 92, c => {
         kid(c, 34, 86, 0.85, me); kid(c, 118, 86, 0.85, p2);
         c.strokeStyle = "#3c8dd6"; c.lineWidth = 3; c.lineCap = "round";
@@ -298,9 +297,8 @@
         <div class="tag1">Mill the wood. Build the defenses. Hold the fort.</div>
         <div class="who">${esc(o.next)}<span>${who}</span></div>
         <div class="modes">
-          <button class="mode${o.mode === "one" ? " last" : ""}" id="tOne"><span class="key">1</span><b>Play alone</b><small>Arrow keys to move</small></button>
-          <button class="mode${o.mode === "two" ? " last" : ""}" id="tTwo"><span class="key">2</span><b>Two players</b><small>One keyboard: WASD and arrows</small></button>
-          <button class="mode${host ? " last" : ""}" id="tOnline"><span class="key">3</span><b>${onl[0]}</b><small>${onl[1]}</small></button>
+          <button class="mode${host ? "" : " last"}" id="tOne"><span class="key">1</span><b>Play alone</b><small>Arrow keys to move</small></button>
+          <button class="mode${host ? " last" : ""}" id="tOnline"><span class="key">2</span><b>${onl[0]}</b><small>${onl[1]}</small></button>
         </div>
         <div class="row tRow">
           <button class="big alt" id="tClass">My class</button>
@@ -308,21 +306,19 @@
           <button class="big alt" id="tFull">${isFull() ? "Leave full screen" : "Full screen"}</button>
         </div>
         <div class="tFoot">Teacher? <a href="teacher.html">Open the teacher page</a></div>`;
-      [["tOne", "one"], ["tTwo", "two"], ["tOnline", "online"]].forEach(([id, k]) => $(id).insertBefore(pics[k](), $(id).querySelector("b")));
+      [["tOne", "one"], ["tOnline", "online"]].forEach(([id, k]) => $(id).insertBefore(pics[k](), $(id).querySelector("b")));
       $("tOne").onclick = () => play("one");
-      $("tTwo").onclick = () => play("two");
       $("tOnline").onclick = () => host && friend ? play("one") : SD.UI.classPanel(G, render, () => play("one"));
       $("tClass").onclick = () => SD.UI.classPanel(G, render, () => play("one"));
       $("tBook").onclick = () => SD.Book.open(G, () => { setKeys(keys); render(); });
       $("tFull").onclick = () => { fullscreen(); setTimeout(render, 300); };
       setKeys(keys);
-      setTimeout(() => { const b = $(o.mode === "two" ? "tTwo" : "tOne"); b && b.focus(); }, 30);
+      setTimeout(() => { const b = $("tOne"); b && b.focus(); }, 30);
     }
     function keys(e) {
       const k = e.key.toLowerCase();
       if (k === "1") { play("one"); return true; }
-      if (k === "2") { play("two"); return true; }
-      if (k === "3") { $("tOnline").click(); return true; }
+      if (k === "2" || k === "3") { $("tOnline").click(); return true; }
       if (k === "c") { $("tClass").click(); return true; }
       if (k === "b") { $("tBook").click(); return true; }
       if (k === "f") { $("tFull").click(); return true; }
@@ -356,6 +352,25 @@
 
   // ---------- Menu (Esc or the Menu button): pauses the game, unless you play online ----------
   // o: { online, onClose, guide() , toggleGuide() }
+  // Line icons for menu buttons (white, drawn with the button's text colour)
+  const ICON = {
+    play: '<path d="M8 5l12 7-12 7z" fill="currentColor"/>',
+    full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+    exitFull: '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>',
+    sndOn: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/>',
+    sndOff: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6"/>',
+    arrow: '<path d="M12 21V8M6 13l6-7 6 7"/>',
+    book: '<path d="M4 5c3-1 6-1 8 1v14c-2-2-5-2-8-1zM20 5c-3-1-6-1-8 1v14c2-2 5-2 8-1z"/>',
+    two: '<circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="8" r="3"/><path d="M3 20c0-4 2.5-6 5-6s5 2 5 6M11.5 20c0-4 2.5-6 5-6s5 2 5 6"/>',
+    one: '<circle cx="12" cy="8" r="3.5"/><path d="M5 21c0-5 3-7 7-7s7 2 7 7"/>',
+    cls: '<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11.5V16c3 2.5 7 2.5 10 0v-4.5"/><path d="M21 9v6"/>',
+    home: '<path d="M3 11l9-7 9 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-6h4v6"/>',
+    tools: '<path d="M14.5 6.5a4 4 0 005 5L13 18a2.1 2.1 0 01-3-3z"/><path d="M14.5 6.5L17 4l3 3-2.5 2.5"/><path d="M4 20l5-5"/>',
+    lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+    yes: '<path d="M4 12l5 5L20 6"/>', no: '<path d="M6 6l12 12M18 6L6 18"/>'
+  };
+  const ic = k => `<svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+  const mb = (id, alt, icon, text, key) => `<button class="big${alt ? " alt" : ""}" id="${id}">${ic(icon)}<span class="ml">${text}</span>${key ? "<small>" + key + "</small>" : ""}</button>`;
   function menu(o) {
     const body = $("menuBody"), prev = keyHandler;
     function close() { show("ovMenu", false); setKeys(prev); o.onClose && o.onClose(); }
@@ -364,43 +379,95 @@
       body.innerHTML = `<h2>${o.online ? "Menu" : "Paused"}</h2>
         ${o.online ? '<div class="dim" style="margin-top:-4px">Playing online: the game keeps going.</div>' : ""}
         <div class="menuList">
-          <button class="big" id="mGo">Back to the game <small>Esc</small></button>
-          <button class="big alt" id="mFull">${isFull() ? "Leave full screen" : "Full screen"} <small>F</small></button>
-          <button class="big alt" id="mSnd">Sound: ${snd} <small>M</small></button>
-          <button class="big alt" id="mArrow">Helper arrow: ${o.guide() ? "on" : "off"} <small>H</small></button>
-          <button class="big alt" id="mBook">Shop book <small>B</small></button>
-          ${o.inWave && !o.online ? `<button class="big alt" id="mTwo">${o.two() ? "Back to 1 player" : "Add player 2"} <small>2</small></button>` : ""}
-          <button class="big alt" id="mClass">My class <small>C</small></button>
-          ${o.home ? '<button class="big alt" id="mHome">Home screen <small>Q</small></button>' : ""}
+          ${mb("mGo", 0, "play", "Back to the game", "Esc")}
+          ${mb("mFull", 1, isFull() ? "exitFull" : "full", isFull() ? "Leave full screen" : "Full screen", "F")}
+          ${mb("mSnd", 1, snd === "on" ? "sndOn" : "sndOff", "Sound: " + snd, "M")}
+          ${mb("mArrow", 1, "arrow", "Helper arrow: " + (o.guide() ? "on" : "off"), "H")}
+          ${mb("mBook", 1, "book", "Shop book", "B")}
+          ${mb("mClass", 1, "cls", "My class", "C")}
+          ${o.home ? mb("mHome", 1, "home", "Home screen", "Q") : ""}
+          ${o.tools ? mb("mTools", 1, toolsOk() ? "tools" : "lock", "Teacher tools", "T") : ""}
         </div>
-        ${o.inWave && !o.online && !o.two() ? '<div class="dim" style="margin-top:6px">Player 1 uses WASD + E. Player 2 uses the arrows + /.</div>' : ""}
         <div class="note">${o.keys}</div>`;
       $("mGo").onclick = close;
       $("mFull").onclick = () => { fullscreen(); setTimeout(render, 300); };
       $("mSnd").onclick = () => { SD.FX.toggleMute(); render(); };
       $("mArrow").onclick = () => { o.toggleGuide(); render(); };
       $("mBook").onclick = () => SD.Book.open(SD.G, () => { setKeys(handler); render(); });
-      if ($("mTwo")) $("mTwo").onclick = () => { o.setTwo(!o.two()); render(); };
       $("mClass").onclick = () => { show("ovMenu", false); classPanel(o.G || SD.G, () => { show("ovMenu", true); setKeys(handler); render(); }); };
       if ($("mHome")) $("mHome").onclick = confirmHome;
+      if ($("mTools")) $("mTools").onclick = () => toolsOk() ? tools() : unlock();
       setTimeout(() => $("mGo") && $("mGo").focus(), 30);
     }
+    // Teacher tools: the class code and teacher password (same as the teacher page) unlock them for this browser session
+    function unlock(err) {
+      const ses = SD.Net.session();
+      body.innerHTML = `<h2>Teacher tools</h2>
+        <div class="dim">For teachers: give coins, skip waves and levels, unlock tools.</div>
+        <div class="form" style="display:flex;gap:10px;justify-content:center;margin-top:14px">
+          <input id="tCode" placeholder="Class code" value="${ses && ses.code ? ses.code : ""}" autocomplete="off">
+          <input id="tPw" type="password" placeholder="Teacher password" autocomplete="off" style="width:190px">
+        </div>
+        <div class="err" id="tErr" style="color:#d9483b;min-height:20px;margin-top:6px">${err || ""}</div>
+        <div class="menuList">${mb("tGo", 0, "lock", "Unlock", "Enter")}${mb("tBack", 1, "play", "Back", "Esc")}</div>`;
+      $("tGo").onclick = async () => {
+        const code = $("tCode").value.trim().toUpperCase(), pw = $("tPw").value;
+        if (!code || !pw) return unlock("Type the class code and the teacher password.");
+        $("tErr").textContent = "Checking...";
+        try { await SD.Net.rpc("sd_teacher_view", { p_code: code, p_password: pw }); sessionStorage.setItem("sd_tools", "1"); tools(); }
+        catch (e) { unlock(/No class/.test(e.message) ? "No class with that code." : "That password does not match."); }
+      };
+      $("tBack").onclick = render;
+      setTimeout(() => { const i = $(ses && ses.code ? "tPw" : "tCode"); i && i.focus(); }, 30);
+    }
+    function tools(note) {
+      const t = o.tools, w = o.where(), ph = o.phase();
+      let lv = ""; for (let l = 1; l <= 6; l++) lv += `<option value="${l}"${l === w.level ? " selected" : ""}>${l <= 5 ? "Level " + l : "Endless"}</option>`;
+      let wv = ""; for (let n = 1; n <= 3; n++) wv += `<option value="${n}"${n === w.wave ? " selected" : ""}>Wave ${n}</option>`;
+      body.innerHTML = `<h2>Teacher tools</h2>
+        <div class="dim">Now: ${w.level <= 5 ? "Level " + w.level : "Endless"}, wave ${w.wave}. ${note || ""}</div>
+        <div class="toolGrid">
+          <button class="big alt" data-t="c100">+100 coins</button><button class="big alt" data-t="c1000">+1000 coins</button>
+          <button class="big alt" data-t="nextWave">Next wave</button><button class="big alt" data-t="nextLevel">Next level</button>
+          <button class="big alt" data-t="win"${ph === "defend" ? "" : " disabled"}>Win this raid</button><button class="big alt" data-t="time"${ph === "build" ? "" : " disabled"}>+60 s build time</button>
+          <button class="big alt" data-t="walls">3 strong walls</button><button class="big alt" data-t="hearts"${ph === "defend" ? "" : " disabled"}>Full shields</button>
+          <button class="big alt" data-t="unlock">Unlock all tools</button><button class="big alt" data-t="reset">Start over</button>
+        </div>
+        <div class="row" style="justify-content:center;gap:8px;margin:4px 0 8px"><select id="tLv">${lv}</select><select id="tWv">${wv}</select><button class="big alt" id="tJump">Go there</button></div>
+        <div class="menuList">${mb("tBack", 0, "play", "Back to the game", "Esc")}</div>`;
+      const run = {
+        c100: () => { t.coins(100); tools("Coins added."); }, c1000: () => { t.coins(1000); tools("Coins added."); },
+        nextWave: () => { t.nextWave(); close(); }, nextLevel: () => { t.nextLevel(); close(); },
+        win: () => { t.win(); close(); }, time: () => { t.time(60); tools("60 s added."); },
+        walls: () => { t.walls(); tools(ph === "defend" ? "Walls go up where there is room." : "3 walls are ready to place."); },
+        hearts: () => { t.hearts(); tools("Shields are full."); },
+        unlock: () => { t.unlock(); tools("Every tool is unlocked. Stations still open by level."); },
+        reset: () => { body.innerHTML = `<h2>Start over?</h2><div class="dim">This clears the saved game on this computer.</div><div class="menuList">${mb("rYes", 0, "yes", "Yes, start over")}${mb("rNo", 1, "no", "No")}</div>`; $("rYes").onclick = t.reset; $("rNo").onclick = () => tools(); }
+      };
+      body.querySelectorAll("[data-t]").forEach(b => b.onclick = () => run[b.dataset.t]());
+      $("tJump").onclick = () => { t.jump(+$("tLv").value, +$("tWv").value); close(); };
+      $("tBack").onclick = close;
+    }
+    const toolsOk = () => sessionStorage.getItem("sd_tools") === "1";
     // leaving mid-wave: ask first
     function confirmHome() {
       body.innerHTML = `<h2>Go to the home screen?</h2>
         <div class="dim">${o.inWave ? "This wave starts again next time. Your coins and tools are saved." : "Your coins and tools are saved."}</div>
-        <div class="menuList"><button class="big" id="hYes">Yes, go home</button><button class="big alt" id="hNo">Stay here</button></div>`;
+        <div class="menuList">${mb("hYes", 0, "home", "Yes, go home", "Y")}${mb("hNo", 1, "no", "Stay here", "N")}</div>`;
       $("hYes").onclick = () => o.home();
       $("hNo").onclick = render;
       setTimeout(() => $("hNo") && $("hNo").focus(), 30);
     }
     function handler(e) {
       const k = e.key.toLowerCase();
+      // typing in a box: let it type (Enter unlocks, Esc goes back)
+      if (e.target && /INPUT|SELECT/.test(e.target.tagName)) { if (k === "enter" && $("tGo")) $("tGo").click(); if (k === "escape") render(); return true; }
+      if ($("tBack")) { if (k === "escape") { $("tBack").click(); } return true; }
       if ($("hYes")) { if (k === "enter" || k === "y") { o.home(); return true; } if (k === "escape" || k === "n") { render(); return true; } return false; }
       if (k === "escape" || k === "p") { close(); return true; }
-      if (k === "2" && $("mTwo")) { $("mTwo").click(); return true; }
       if (k === "c") { $("mClass").click(); return true; }
       if (k === "q" && $("mHome")) { $("mHome").click(); return true; }
+      if (k === "t" && $("mTools")) { $("mTools").click(); return true; }
       if (k === "f") { $("mFull").click(); return true; }
       if (k === "m") { $("mSnd").click(); return true; }
       if (k === "h") { $("mArrow").click(); return true; }

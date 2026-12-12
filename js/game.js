@@ -51,7 +51,7 @@
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem("sd_save_v1") || "null");
-      if (s) Object.assign(G, { round: s.round || 1, coins: s.coins, upgrades: s.upgrades || [], seen: s.seen || {}, best: s.best || 0, two: !!s.two,
+      if (s) Object.assign(G, { round: s.round || 1, coins: s.coins, upgrades: s.upgrades || [], seen: s.seen || {}, best: s.best || 0, two: false,
         level: s.level || Math.min(5, (s.round || 0) + 1), wave: s.wave || 1, lvl: s.lvl || { stars: [], q: [] },
         mastery: Object.assign({ J: 0, P: 0, R: 0, L: 0, A: 0, S: 0, D: 0, M: 0 }, s.mastery),
         stats: s.stats, badges: s.badges, looks: s.looks, days: s.days, daily: s.daily });
@@ -60,7 +60,7 @@
     } catch (e) { return false; }
   }
   function saveData() {
-    const d = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, two: G.two, seen: G.seen, best: G.best, mastery: G.mastery, stats: G.stats, badges: G.badges, looks: G.looks, days: G.days, daily: G.daily };
+    const d = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best, mastery: G.mastery, stats: G.stats, badges: G.badges, looks: G.looks, days: G.days, daily: G.daily };
     return coopStash ? Object.assign(d, coopStash) : d; // a co-op guest keeps their own progress
   }
   function save() {
@@ -143,10 +143,10 @@
   }
   const binSize = () => G.has("cyclone") ? 24 : 10;
 
-  // Players: one, or two on one keyboard (G.two). `player` points at the one acting right now.
+  // Players: one, or two with an online friend. `player` points at the one acting right now.
   const START = [[-3, 2.5], [-3, 5.6]];
   function makePlayer(i) { return { i, x: START[i][0], y: START[i][1], carry: null, tool: null, face: 1, walk: 0, gear: {}, moving: false, push: { k: null, t: 0 } }; }
-  const twoOn = () => G.two || !!remote || !!guest;
+  const twoOn = () => !!remote || !!guest;
   // Boosts belong to the player who bought them. Online, the friend brings their own (sent with "hello");
   // on one keyboard both players share the save, so both have them.
   const BOOSTS = ["boots", "sneak", "stone", "tune", "belt"];
@@ -248,11 +248,10 @@
   }
 
   // ---------- Input ----------
-  // Which player a use key belongs to: Space or E (player 1); with two players, / . or right Shift is player 2
+  // The use key: Space or E
   function useKey(e) {
     const k = e.key.toLowerCase();
     if (k === " " || k === "e") return 0;
-    if (G.two && !remote && players[1] && (k === "/" || k === "." || e.code === "ShiftRight")) return 1;
     return null;
   }
   function use(pl) {
@@ -271,16 +270,34 @@
   function setSpeed(n) { if (!SPEEDS.includes(n)) return; if (guest) { SD.Coop.send("in", { speed: n }); return; } speed = n; S.tick(); }
   const nextSpeed = () => SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
   const KEYS_HELP = () => guest || remote ? "Arrows: move. Touch a station or press Space to use it. 1-6: what to build. Enter: raid."
-    : G.two ? "P1: WASD, touch or E to use. P2: arrows, touch or / to use. 1-6: what to build. Enter: raid."
     : "Arrows or WASD: move. Walk into a station (or press Space) to use it. 1-6: what to build. Enter: raid.";
   function openMenu() {
     if (SD.UI.busy()) return;
     const online = !!(guest || remote);
     paused = !online; keys = {}; S.tick();
     SD.UI.menu({ online, keys: KEYS_HELP(), guide: () => G.guide, toggleGuide: () => { G.guide = !G.guide; }, onClose: () => { paused = false; last = performance.now(); },
-      two: () => G.two, setTwo: on => { G.two = on; setPlayers(); save(); }, inWave: phase !== "title" && phase !== "shop",
-      home: goHome, G });
+      inWave: phase !== "title" && phase !== "shop",
+      home: goHome, G, tools: guest ? null : TOOLS, phase: () => phase, where: () => ({ level: G.level, wave: G.wave }) });
   }
+  // Teacher tools (pause menu, unlocked with the class code and teacher password): for testing and demos
+  function jumpTo(l, w) {
+    if (l !== G.level) { slots = freshSlots(); cats = []; decoys = []; G.lvl = { stars: [], q: [] }; }
+    G.level = Math.max(1, l); G.wave = Math.max(1, w);
+    raiders = []; spawnQ = []; rocks = []; yard = []; placeQ = []; assembling = null; layoutGame = null;
+    save(); startBuild(false);
+  }
+  const TOOLS = {
+    coins: n => { G.coins += n; save(); S.coin(); },
+    win: () => { if (phase === "defend") { spawnQ = []; raiders = []; rocks = []; } },
+    nextWave: () => G.level <= 5 && G.wave >= SG.WAVES_PER_LEVEL ? jumpTo(G.level + 1, 1) : jumpTo(G.level, G.wave + 1),
+    nextLevel: () => jumpTo(G.level + 1, 1),
+    jump: jumpTo,
+    unlock: () => { SD.UPGRADES.forEach(u => { if (!G.has(u.id)) G.upgrades.push(u.id); }); for (const k in G.mastery) G.mastery[k] = Math.max(G.mastery[k], 20); bg = null; save(); },
+    walls: () => { for (let i = 0; i < 3; i++) yard.push({ type: "wall", species: "oak", str: 95, mult: 1.2, fastFault: null, faults: [], wet: false }); if (phase === "defend") placeReady(); },
+    time: s => { if (phase === "build") time += s; },
+    hearts: () => { hearts = 3; },
+    reset: () => { try { localStorage.removeItem("sd_save_v1"); } catch (x) { } location.reload(); }
+  };
   // Home screen: save, then reload (the start screen shows every time the page loads; this wave starts again)
   function goHome() { save(); location.reload(); }
   SD.goHome = goHome;
@@ -288,10 +305,9 @@
     FX.unlock();
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
     if (SD.UI.onKey(e)) return;
-    if (e.key === "Escape" || (e.key.toLowerCase() === "p" && !G.two)) { openMenu(); return; }
+    if (e.key === "Escape" || e.key.toLowerCase() === "p") { openMenu(); return; }
     if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return; }
     keys[e.key.toLowerCase()] = true;
-    if (e.key === "/" || e.key === "'") e.preventDefault();
     const who = useKey(e);
     if (who != null && shopOn() && !e.repeat) use(players[guest ? 1 : who]);
     if (guest) { guestKey(e); return; }
@@ -302,7 +318,7 @@
       const ids = Object.keys(SD.RECIPES);
       if (n >= 1 && n <= ids.length && recipeOpen(ids[n - 1])) { recipe = ids[n - 1]; S.tick(); }
       if (e.key === "Enter" && phase === "build") endBuild(true);
-      if (phase === "defend" && e.key.toLowerCase() === "s" && !G.two) setSpeed(nextSpeed());
+      if (phase === "defend" && e.key.toLowerCase() === "x") setSpeed(nextSpeed());
     } else if (phase === "place") {
       if (e.key === "Enter") { autoPlaceAll(); startDefend(); }
       if (e.key === "Tab") { e.preventDefault(); if (placeQ.length) placeSel = (placeSel + 1) % placeQ.length; S.tick(); }
@@ -351,7 +367,7 @@
     players.forEach((pl, i) => {
       if (i === 1 && remote) return; // moved by the online friend
       if (guest && i === 0) return;
-      const sets = !G.two || remote || guest ? [ARROWS, WASD] : i === 0 ? [WASD] : [ARROWS];
+      const sets = [ARROWS, WASD];
       let sx = 0, sy = 0;
       for (const [u, d, l, r] of sets) { if (keys[u]) sy = -1; if (keys[d]) sy = 1; if (keys[l]) sx = -1; if (keys[r]) sx = 1; }
       as(pl, () => movePlayer(dt, sx, sy));
@@ -1311,7 +1327,7 @@
       ctx.fillStyle = "rgba(40,26,14,.72)"; ctx.fillRect(0, twoOn() && owned("safety") ? 500 : 514, 826, 40);
       ctx.fillStyle = "#d9483b"; A.rr(ctx, 836, 498, 114, 34, 9); label("Raid! (Enter)", 893, 521, "#fff", 16);
       ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "#fff7e6";
-      ctx.fillText(guest ? "You are player 2.   Arrows: move   Walk into it: use   Enter: raid" : remote ? "Online with " + remote.name + ".   Arrows: move   Walk into it: use" : G.two ? "P1: WASD + E    P2: arrows + /    Walk into it: use" : "Arrows: move   Walk into a station to use it   Esc: menu", 12, 528);
+      ctx.fillText(guest ? "You are player 2.   Arrows: move   Walk into it: use   Enter: raid" : remote ? "Online with " + remote.name + ".   Arrows: move   Walk into it: use" : "Arrows: move   Walk into a station to use it   Esc: menu", 12, 528);
       if (owned("safety")) gearRow();
     }
     if (phase === "place") drawPlaceTray();
@@ -1325,7 +1341,7 @@
       ctx.textAlign = "center";
       if (on) { ctx.font = '20px "Lilita One", sans-serif'; ctx.fillStyle = "#3b2a1e"; ctx.fillText(n + "x", x + 27, 520); } else label(n + "x", x + 27, 520, "#fff", 20);
     });
-    ctx.font = "800 11px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.textAlign = "left"; ctx.fillText(guest ? "Speed" : G.two ? "Speed" : "Speed (S)", SPX - 2, 486 + 0);
+    ctx.font = "800 11px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.textAlign = "left"; ctx.fillText("Speed (X)", SPX - 2, 486);
   }
   function laneNumbers() {
     laneSlots().forEach((s, i) => {
@@ -1476,8 +1492,8 @@
   phase = "title";
   function showTitle() {
     const nx = G.level <= 5 ? "Next: Level " + G.level + ", wave " + G.wave : "Next: Endless, wave " + G.wave;
-    SD.UI.title(G, { next: had ? nx + ". Coins: " + G.coins : "New game", mode: G.two ? "two" : "one", onPlay: mode => {
-      G.two = mode === "two" && !remote; save(); setPlayers();
+    SD.UI.title(G, { next: had ? nx + ". Coins: " + G.coins : "New game", onPlay: mode => {
+      G.two = false; save(); setPlayers();
       if (had) { phase = "shop"; SD.UI.shop(G, () => startBuild(false)); } else startBuild(false);
     } });
   }
@@ -1546,7 +1562,7 @@
     const n = parseInt(e.key, 10), ids = Object.keys(SD.RECIPES);
     if (layoutGame) { if (n >= 1 && n <= 4) SD.Coop.send("in", { pick: n - 1 }); return; }
     if (shopOn() && n >= 1 && n <= ids.length) SD.Coop.send("in", { recipe: ids[n - 1] });
-    if (phase === "defend" && e.key.toLowerCase() === "s") setSpeed(nextSpeed());
+    if (phase === "defend" && e.key.toLowerCase() === "x") setSpeed(nextSpeed());
     if (e.key === "Enter" && (phase === "build" || phase === "place")) SD.Coop.send("in", { raid: 1 });
   }
   function guestClick(mx, my) {
@@ -1586,7 +1602,7 @@
   }
   function myLook() { const L = SD.Hook.look; return { shirt: L("shirt").col, apron: L("apron").col, hat: L("hat").id, hatCol: L("hat").col }; }
   function startGuest() {
-    coopStash = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades.slice(), two: G.two, seen: G.seen, best: G.best, mastery: G.mastery };
+    coopStash = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades.slice(), seen: G.seen, best: G.best, mastery: G.mastery };
     guest = {}; remote = null; setPlayers();
     players[1].x = START[1][0]; players[1].y = START[1][1];
   }
@@ -1598,7 +1614,7 @@
     state: () => ({ level: G.level, wave: G.wave, placeQ: placeQ.length, phase, time, hearts, recipe, lumber: lumber.length, pile: pile.length, yard: yard.length, player, stations, slots, cats, raiders: raiders.length, coins: G.coins, layoutGame: !!layoutGame, assembling: !!assembling, bin, drying: drying.length, mastery: G.mastery }),
     snap, applySnap, startHost, startGuest, remoteIn, guestResult, myLook, myBoosts, boostOf: i => BOOSTS.filter(id => pHas(players[i], id)), coop: () => ({ remote: !!remote, guest: !!guest, phase, busy: hostBusy }),
     stopHost: () => { remote = null; },
-    endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y, i) => { const p = players[i || 0]; p.x = x; p.y = y; }, players: () => players, setTwo: on => { G.two = on; setPlayers(); },
+    endBuild: () => endBuild(true), setTime: t => { time = t; }, teleport: (x, y, i) => { const p = players[i || 0]; p.x = x; p.y = y; }, players: () => players,
     bump: (k, i) => as(players[i || 0], () => bump(k)), pickLayout, layoutQ: () => layoutGame, tool, guide: guideTarget, hook: () => ({ stats: G.stats, badges: G.badges, daily: G.daily, looks: G.looks, days: G.days }),
     give: (type, str, species) => yard.push({ type, species: species || "pine", str, mult: 1, fastFault: null, faults: str < 70 ? ["cup"] : [], wet: false }),
     own: (...ids) => { ids.forEach(id => { if (!G.has(id)) G.upgrades.push(id); }); bg = null; },
