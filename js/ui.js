@@ -205,11 +205,11 @@
       let h = `<div class="row" style="justify-content:space-between;margin:0"><h2>${ses ? esc(ses.className) : "Join your class"}</h2><button class="big" id="classClose">Close</button></div>`;
       if (!ses) {
         h += `<div class="form">
-          <label>Class code<input id="jCode" maxlength="6" autocomplete="off" spellcheck="false" placeholder="ABC123"></label>
+          <label>Class code<input id="jCode" maxlength="6" autocomplete="off" spellcheck="false" placeholder="K7MPQ2"></label>
           <label>First name<input id="jName" maxlength="20" autocomplete="off" spellcheck="false"></label>
           <label>PIN (4 numbers)<input id="jPin" maxlength="4" inputmode="numeric" type="password" autocomplete="off"></label>
           <button class="big" id="jGo">Join</button></div>
-          <div class="dim">Ask your teacher for the class code. Make up a PIN and remember it.</div><div class="err" id="jErr"></div>${demo}`;
+          <div class="dim">The class code is 6 letters and numbers from your teacher. Make up a PIN and remember it.</div><div class="err" id="jErr"></div>${demo}`;
       } else {
         h += `<div class="dim" style="text-align:left">Signed in as <b>${esc(ses.name)}</b>. <a href="#" id="signOut">Sign out</a></div>
           <div class="tabs">${[["best", "Furthest"], ["clean", "Clean boards"], ["stopped", "Enemies stopped"], ["badges", "Badges"]].map(([k, t]) => `<button data-s="${k}" class="${lbSort === k ? "on" : ""}">${t}</button>`).join("")}</div>

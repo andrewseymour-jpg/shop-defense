@@ -85,8 +85,12 @@
   try { session = JSON.parse(localStorage.getItem(SKEY)); } catch (e) { }
   function setSession(s) { session = s; if (s) localStorage.setItem(SKEY, JSON.stringify(s)); else localStorage.removeItem(SKEY); }
 
+  const NO_CLASS = "No class with that code. Use the 6-letter code from your teacher, not the class name.";
   async function join(code, name, pin) {
-    const r = await rpc("sd_join", { p_code: code, p_name: name, p_pin: pin });
+    if (String(code || "").trim().length !== 6) throw new Error(NO_CLASS);
+    let r;
+    try { r = await rpc("sd_join", { p_code: code, p_name: name, p_pin: pin }); }
+    catch (e) { throw /No class/.test(e.message) ? new Error(NO_CLASS) : e; }
     setSession({ token: r.token, name: r.name, code: r.code, className: r.className, settings: r.settings || {} });
     return r;
   }

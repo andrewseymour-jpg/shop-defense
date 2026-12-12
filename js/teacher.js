@@ -27,7 +27,7 @@
       sessionStorage.setItem("sd_teacher", JSON.stringify(auth));
       $("openCard").classList.add("hidden"); $("newCard").classList.add("hidden"); $("classView").classList.remove("hidden");
       draw();
-    } catch (e) { $("oErr").textContent = e.message; }
+    } catch (e) { $("oErr").textContent = /No class/.test(e.message) ? "No class with that code. Use the 6-letter code you got when you made the class, not its name." : e.message; }
   }
   $("refresh").onclick = () => open(auth.p_code, auth.p_password);
   $("close").onclick = () => { sessionStorage.removeItem("sd_teacher"); location.reload(); };

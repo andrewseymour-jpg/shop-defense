@@ -42,7 +42,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <div class="card" id="openCard">
     <h2>Open your class</h2>
     <div class="row">
-      <label>Class code<input id="oCode" maxlength="6" autocomplete="off" spellcheck="false"></label>
+      <label>Class code (6 letters)<input id="oCode" maxlength="6" placeholder="K7MPQ2" autocomplete="off" spellcheck="false"></label>
       <label>Teacher password<input id="oPw" type="password"></label>
       <button id="oGo">Open</button>
     </div>
@@ -56,14 +56,14 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
       <button class="alt" id="nGo">Make class</button>
     </div>
     <div class="err" id="nErr"></div>
-    <div id="nDone" class="hidden"><p>Give your students this class code. They type it in the game's store (the <b>Class</b> button) with their first name and a 4-number PIN they make up.</p><div class="code" id="nCode"></div></div>
+    <div id="nDone" class="hidden"><p><b>Your class code is below.</b> Students type this code (not the class name) in the game's store, under the <b>Class</b> button, with their first name and a 4-number PIN they make up. Write it down: you also need it to open your class here.</p><div class="code" id="nCode"></div></div>
     <div class="note" id="mode"></div>
   </div>
 
   <div id="classView" class="hidden">
     <div class="card">
       <div class="row" style="justify-content:space-between;align-items:center">
-        <div><h2 id="cName"></h2><div class="dim">Class code <b id="cCode"></b>. Students join with it in the game's store.</div></div>
+        <div><h2 id="cName"></h2><div>Class code: <span class="code" id="cCode" style="font-size:28px"></span></div><div class="dim">Students type this code (not the class name) in the game's store, under Class.</div></div>
         <div class="row"><button class="alt" id="refresh">Refresh</button><button class="alt" id="csv">Download CSV</button><button id="close">Close class</button></div>
       </div>
       <div class="stats" id="sum"></div>
@@ -84,7 +84,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 </main>
 <script src="js/config.js?v=3"></script>
 <script>window.SD = window.SD || {};</script>
-<script src="js/net.js?v=3"></script>
-<script src="js/teacher.js?v=1"></script>
+<script src="js/net.js?v=4"></script>
+<script src="js/teacher.js?v=2"></script>
 </body>
 </html>
