@@ -42,7 +42,7 @@
     has(id) { return this.upgrades.includes(id); }
   };
   function freshSlots() { return [0, 1, 2, 3, 4].map(i => ({ i, gap: false, layers: [], post: null })); }
-  let craters = [], midPlace = false, wadeTip = false, made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
+  let sellAsk = null, craters = [], midPlace = false, wadeTip = false, made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
   let cfg = null, placeSel = 0, endNote = null;
   let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
   let player, players = [], stations, coopStash = null, remote = null, guest = null, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
@@ -335,6 +335,7 @@
     FX.unlock();
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
     if (SD.UI.onKey(e)) return;
+    if (sellAsk != null) { const k = e.key.toLowerCase(); if (k === "y" || e.key === "Enter") sellTower(); else if (k === "n" || e.key === "Escape") { sellAsk = null; S.tick(); } return; }
     if (e.key === "Escape" || e.key.toLowerCase() === "p") { openMenu(); return; }
     if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return; }
     if (e.key.toLowerCase() === "l" && phase !== "title") { openBoard(); return; }
@@ -373,6 +374,8 @@
     if (guest) { guestClick(mx, my); return; }
     if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) pickLayout(i); return; }
     if (midPlace) { midClick(mx, my); return; }
+    if (sellAsk != null) { sellClick(mx, my); return; }
+    if ((phase === "build" || phase === "place") && !(phase === "place" && placeHit(mx, my))) { const c = towerAt(mx, my); if (c) { sellAsk = c.spot; S.tick(); return; } }
     if (shopOn() && recipeAt(mx, my)) { const id = recipeAt(mx, my); if (recipeOpen(id)) { recipe = id; S.tick(); } return; }
     if (phase === "build" && mx > 830 && my > 492) endBuild(true);
     if (phase === "place") placeClick(mx, my);
@@ -382,7 +385,7 @@
   // The shop keeps running during the raid: players walk, stations work, defenses get built
   const shopOn = () => phase === "build" || phase === "defend";
   // a choice on screen (layout quiz, fastener bin) stops the game until it is answered
-  const choosing = () => !!layoutGame || midPlace || SD.UI.busy();
+  const choosing = () => !!layoutGame || midPlace || sellAsk != null || SD.UI.busy();
   // screen px to world px (the raid camera is zoomed out)
   const wx = mx => mx / cam.z + cam.x, wy = my => my / cam.z + cam.y;
   // ---------- Build phase ----------
@@ -798,6 +801,41 @@
   function thud(at) { if (!at) return; const p = I.toScreen(at.x, at.y, 0); FX.emit("dust", p[0], p[1], 10); S.thud(); FX.addShake(3); }
   // place the rest; a defense with no spot left waits in the yard for the raid (it goes up when a spot opens)
   function autoPlaceAll() { while (placeQ.length) { const d = placeQ.shift(), at = autoPlace(d); if (at) thud(at); else yard.push(d); } }
+  // Selling a tower (between raids, or while placing): a few coins back and the spot is empty again.
+  // Whatever goes there next starts at level 1.
+  const sellPrice = c => 2 + 2 * (c.lv || 1);
+  function towerAt(mx, my) {
+    return cats.find(c => { const T = TOWERS[c.spot], p = I.toScreen(T.x + 1, T.y + 1, 30); return Math.hypot(wx(mx) - p[0], wy(my) - p[1]) < 42; }) || null;
+  }
+  function placeHit(mx, my) {
+    const def = placeQ[placeSel]; if (mx > 830 && my > 492) return true;
+    if (my > 456) return true;
+    return !!(def && targets(def).some(t => Math.hypot(wx(mx) - t.x, wy(my) - t.y) < 34));
+  }
+  const SELL_BOX = [330, 190, 300, 150], SELL_YES = [350, 286, 120, 38], SELL_NO = [490, 286, 120, 38];
+  const inBox = (mx, my, b) => mx > b[0] && mx < b[0] + b[2] && my > b[1] && my < b[1] + b[3];
+  function sellClick(mx, my) {
+    if (inBox(mx, my, SELL_YES)) sellTower();
+    else if (inBox(mx, my, SELL_NO) || !inBox(mx, my, SELL_BOX)) { sellAsk = null; S.tick(); }
+  }
+  function sellTower() {
+    const c = cats.find(c => c.spot === sellAsk); sellAsk = null;
+    if (!c) return;
+    const n = sellPrice(c), T = TOWERS[c.spot], p = I.toScreen(T.x + 1, T.y + 1, 60);
+    cats.splice(cats.indexOf(c), 1); addCoins(n, p[0], p[1]);
+    FX.float("Sold +" + n, p[0], p[1], "#ffd166", 20); FX.emit("plank", p[0], p[1] + 20, 6); S.thud(); save();
+  }
+  function drawSellBox() {
+    const c = cats.find(c => c.spot === sellAsk); if (!c) { sellAsk = null; return; }
+    const [x, y, w, h] = SELL_BOX, name = SD.RECIPES[c.kind].name;
+    ctx.fillStyle = "rgba(20,12,6,.45)"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#fff7e6"; A.rr(ctx, x, y, w, h, 14);
+    ctx.textAlign = "center"; ctx.fillStyle = "#3b2a1e"; ctx.font = '22px "Lilita One"'; ctx.fillText("Sell this " + name.toLowerCase() + "?", x + w / 2, y + 36);
+    ctx.font = "800 13px Nunito"; ctx.fillText("Level " + (c.lv || 1) + ", strength " + Math.round(c.q) + ". You get " + sellPrice(c) + " coins.", x + w / 2, y + 62);
+    ctx.fillText("A new one here starts at Level 1.", x + w / 2, y + 80);
+    ctx.fillStyle = "#d9483b"; A.rr(ctx, ...SELL_YES, 9); ctx.fillStyle = "#3c8dd6"; A.rr(ctx, ...SELL_NO, 9);
+    label("Sell (Y)", SELL_YES[0] + 60, SELL_YES[1] + 25, "#fff", 16); label("Keep (N)", SELL_NO[0] + 60, SELL_NO[1] + 25, "#fff", 16);
+  }
   function placeClick(mx, my) {
     if (mx > 830 && my > 492) { autoPlaceAll(); startDefend(); return; }
     // tray cards
@@ -811,6 +849,7 @@
 
   // ---------- Defend ----------
   function startDefend() {
+    sellAsk = null;
     phase = "defend"; defendT = 0; warpDone = false; lastGroup = 0; wadeTip = false;
     const gaps = laneSlots(), list = [];
     for (const t in cfg.enemies) for (let i = 0; i < cfg.enemies[t]; i++) list.push(t);
@@ -1538,6 +1577,7 @@
     }
     if (phase === "place" || midPlace) drawPlaceTray();
     if (phase === "defend" && !midPlace) speedButtons();
+    if (sellAsk != null) drawSellBox();
   }
   function speedButtons() {
     ctx.fillStyle = "rgba(40,26,14,.72)"; A.rr(ctx, SPX - 8, 490, W - SPX + 2, 46, 10);
@@ -1584,7 +1624,7 @@
     }
     ctx.fillStyle = "#d9483b"; A.rr(ctx, 836, 498, 114, 34, 9); label("Raid! (Enter)", 893, 521, "#fff", 16);
     ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "#fff";
-    ctx.fillText("Click a defense, then a yellow spot. Tab: next. Enter: place the rest and raid.", 450, 478);
+    ctx.fillText("Click a defense, then a yellow spot. Click a tower to sell it. Enter: raid.", 450, 478);
   }
   function drawTargets() {
     const def = placeQ[placeSel]; if (!def) return;
@@ -1666,7 +1706,7 @@
   // While placing and during the raid, drag the map or scroll to look around (pan, kept inside PAN)
   const pan = { x: 0, y: 0 }, PAN = { x0: -100, x1: 120, y0: -40, y1: 110 };
   let drag = null;
-  const canPan = () => phase === "place" || phase === "defend";
+  const canPan = () => phase === "build" || phase === "place" || phase === "defend";
   function panBy(dx, dy) {
     pan.x = Math.max(PAN.x0, Math.min(PAN.x1, pan.x + dx)); pan.y = Math.max(PAN.y0, Math.min(PAN.y1, pan.y + dy));
   }
@@ -1847,6 +1887,7 @@
     carry: (o, i) => { players[i || 0].carry = new SD.Board(o); },
     setRound: r => { G.level = r; G.wave = 1; startBuild(false); },
     setLevel: (l, w) => { G.level = l; G.wave = w || 1; slots = freshSlots(); cats = []; decoys = []; startBuild(false); },
+    sell: spot => { sellAsk = spot; sellTower(); }, askSell: spot => { sellAsk = spot; },
     placeAll: () => { autoPlaceAll(); startDefend(); }, targets: () => placeQ[placeSel] ? targets(placeQ[placeSel]) : [], placeClick,
     speed: n => { if (n) speed = n; return speed; },
     defs: () => ({ slots, cats, decoys, pile: pile.length, raiders, hearts }), repair: (i, dt) => { players[0].x = repairSpot(laneSlots()[i])[0]; players[0].y = repairSpot(laneSlots()[i])[1]; repairCheck(dt || 2); }
