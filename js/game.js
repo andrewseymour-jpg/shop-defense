@@ -1241,7 +1241,7 @@
     }
     if (shopOn()) {
       const n = SD.RECIPES[recipe].boards, p = stPos("assembly", 64);
-      label(pile.length + " / " + n, p[0] + 44, p[1] + 26, "#fff");
+      label(SD.RECIPES[recipe].short + " " + pile.length + "/" + n, p[0] + 44, p[1] + 26, "#fff");
       if (yard.length) { const q = I.toScreen(ST.assembly.x + 3.1, ST.assembly.y + 2.2, 0); yard.forEach((d, i) => { ctx.fillStyle = A.SPEC[d.species]; ctx.fillRect(q[0] - 30 + i * 9, q[1] - 26 - (i % 2) * 4, 7, 24); }); label("Ready: " + yard.length, q[0], q[1] + 14, "#fff"); }
       if (G.has("dc") || G.has("cyclone")) {
         const q = stPos("dust", 118); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(q[0] - 18, q[1], 36, 6);
@@ -1337,31 +1337,31 @@
     }
   }
 
-  const RW = 112, RX = (W - 6 * RW) / 2, BAR_Y = 50, BAR_H = 38, MENU_X = 908, FULL_X = 862, LB_X = 414, LB_W = 118;
-  // The build bar under the header: what the next board goes toward, keys 1 to 6, each with a small picture
+  const RW = 52, RX = 540, BAR_Y = 5, BAR_H = 36, MENU_X = 908, FULL_X = 862, LB_X = 414, LB_W = 118;
+  // Build choices: small picture tiles in the header (keys 1 to 6 or click). The chosen one is gold; its name and
+  // boards show at assembly. Pointing at a tile shows its name and boards underneath.
+  let hover = null;
   const recipeAt = (mx, my) => my >= BAR_Y && my <= BAR_Y + BAR_H && mx >= RX && mx < RX + 6 * RW ? Object.keys(SD.RECIPES)[Math.floor((mx - RX) / RW)] || null : null;
+  const recipeWords = R => R.parts ? R.boards + " boards, " + Object.entries(R.parts).map(([c, n]) => n + " " + SD.PART_WORD[c]).join(", ") : R.boards + " boards";
   function drawBuildBar() {
     const ids = Object.keys(SD.RECIPES);
-    ctx.fillStyle = "rgba(40,26,14,.72)"; A.rr(ctx, RX - 5, BAR_Y - 4, ids.length * RW + 6, BAR_H + 8, 10);
     ids.forEach((id, i) => {
-      const R = SD.RECIPES[id], x = RX + i * RW, on = recipe === id, lock = !recipeOpen(id);
-      ctx.fillStyle = lock ? "rgba(255,255,255,.07)" : on ? "#ffd166" : "rgba(255,255,255,.16)"; A.rr(ctx, x, BAR_Y, RW - 4, BAR_H, 8);
-      if (on) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x, BAR_Y, RW - 4, BAR_H, 8); ctx.stroke(); }
-      // picture
-      ctx.fillStyle = lock ? "rgba(255,255,255,.1)" : "rgba(255,247,230,.92)"; A.rr(ctx, x + 3, BAR_Y + 3, 38, BAR_H - 6, 6);
-      const spr = trayPic({ type: id, species: "pine", str: 90 }), k = Math.min(34 / spr.cv.width, (BAR_H - 10) / spr.cv.height);
-      ctx.globalAlpha = lock ? 0.3 : 1;
-      ctx.drawImage(spr.cv, x + 22 - spr.cv.width * k / 2, BAR_Y + BAR_H / 2 - spr.cv.height * k / 2, spr.cv.width * k, spr.cv.height * k);
+      const x = RX + i * RW, on = recipe === id, lock = !recipeOpen(id);
+      ctx.fillStyle = lock ? "rgba(255,255,255,.06)" : on ? "#ffd166" : "rgba(255,255,255,.18)"; A.rr(ctx, x, BAR_Y, RW - 4, BAR_H, 8);
+      const spr = trayPic({ type: id, species: "pine", str: 90 }), k = Math.min(30 / spr.cv.width, 28 / spr.cv.height);
+      ctx.globalAlpha = lock ? 0.28 : 1;
+      ctx.drawImage(spr.cv, x + 27 - spr.cv.width * k / 2, BAR_Y + 19 - spr.cv.height * k / 2, spr.cv.width * k, spr.cv.height * k);
       ctx.globalAlpha = 1;
-      // words
-      const col = lock ? "rgba(255,255,255,.4)" : on ? "#3b2a1e" : "#fff";
-      ctx.textAlign = "left"; ctx.fillStyle = col;
-      const name = (i + 1) + ") " + R.short; let fs = 14; ctx.font = fs + 'px "Lilita One"';
-      while (fs > 10 && ctx.measureText(name).width > RW - 52) { fs--; ctx.font = fs + 'px "Lilita One"'; }
-      ctx.fillText(name, x + 46, BAR_Y + 17);
-      ctx.font = "800 10px Nunito";
-      ctx.fillText(lock ? (R.round > G.level ? "Level " + R.round : "Needs a tool") : (R.parts ? R.boards + " bd" + Object.entries(R.parts).map(([c, n]) => " " + n + c).join("") : R.boards + " boards"), x + 46, BAR_Y + 31);
+      ctx.font = "900 11px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = lock ? "rgba(255,255,255,.35)" : on ? "#3b2a1e" : "#fff"; ctx.fillText(String(i + 1), x + 5, BAR_Y + 13);
     });
+    const id = hover && recipeAt(hover.x, hover.y);
+    if (id) {
+      const R = SD.RECIPES[id], x = RX + ids.indexOf(id) * RW + (RW - 4) / 2, lock = !recipeOpen(id);
+      const t1 = R.name, t2 = lock ? (R.round > G.level ? "Opens at Level " + R.round : "Needs a tool from the store") : recipeWords(R);
+      ctx.font = "800 11px Nunito"; const w = Math.max(ctx.measureText(t2).width, 90) + 18, bx = Math.min(W - w - 6, x - w / 2);
+      ctx.fillStyle = "rgba(40,26,14,.92)"; A.rr(ctx, bx, 46, w, 38, 8);
+      ctx.textAlign = "center"; label(t1, bx + w / 2, 63, "#ffd166", 14); ctx.font = "800 11px Nunito"; ctx.fillStyle = "#fff"; ctx.fillText(t2, bx + w / 2, 78);
+    }
   }
   // Inventory: every defense made this wave, with its strength and where it is (waiting, or up in the fort)
   let guestMade = [];
@@ -1580,12 +1580,14 @@
     panBy(e.deltaX * k * 0.7 / cam.z, e.deltaY * k * 0.7 / cam.z);
   }, { passive: false });
   cv.addEventListener("pointermove", e => {
+    { const r = cv.getBoundingClientRect(); hover = { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
     if (!drag || !(e.buttons & 1) || !canPan()) { drag = null; return; }
     const r = cv.getBoundingClientRect(), sx = W / r.width, dx = (e.clientX - drag.x) * sx, dy = (e.clientY - drag.y) * sx;
     if (!drag.on && Math.hypot(dx, dy) > 6) drag.on = true;
     if (drag.on) { panBy(-(dx) / cam.z, -(dy) / cam.z); drag.x = e.clientX; drag.y = e.clientY; }
   });
   addEventListener("pointerup", () => { drag = null; });
+  cv.addEventListener("pointerleave", () => { hover = null; });
 
   function fit() {
     const k = Math.min(innerWidth / 990, innerHeight / 570, 2);
