@@ -296,6 +296,7 @@
     FX.unlock();
     const r = cv.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height;
     if (mx > MENU_X && my < 46) { openMenu(); return; }
+    if (mx > FULL_X && mx < FULL_X + 42 && my < 46) { SD.UI.fullscreen(); return; }
     if (guest) { guestClick(mx, my); return; }
     if (layoutGame) { markLayout(); return; }
     if (phase === "build" && my < 48) {
@@ -1113,8 +1114,9 @@
     label("Mark it! Press " + who, x0 + w / 2, y0 - 26, "#ffd166", 16);
   }
 
-  const RX = 470, RW = 70, MENU_X = 896;
+  const RX = 466, RW = 66, MENU_X = 908, FULL_X = 862;
   function drawHud() {
+    if (phase === "title") return;
     ctx.fillStyle = "rgba(40,26,14,.82)"; ctx.fillRect(0, 0, W, 46);
     label(levelName(), 50, 22, "#ffd166", 18);
     label(G.level <= 5 ? "Wave " + G.wave + "/" + SG.WAVES_PER_LEVEL : "Wave " + G.wave, 50, 40, "#fff", 13);
@@ -1130,7 +1132,7 @@
       Object.keys(SD.RECIPES).forEach((id, i) => {
         const R = SD.RECIPES[id], x = RX + i * RW, on = recipe === id, lock = !recipeOpen(id);
         ctx.fillStyle = lock ? "rgba(255,255,255,.08)" : on ? "#ffd166" : "rgba(255,255,255,.18)"; A.rr(ctx, x, 5, RW - 4, 36, 8);
-        ctx.font = '13px "Lilita One"'; ctx.textAlign = "left"; ctx.fillStyle = lock ? "rgba(255,255,255,.35)" : on ? "#3b2a1e" : "#fff";
+        ctx.font = '12.5px "Lilita One"'; ctx.textAlign = "left"; ctx.fillStyle = lock ? "rgba(255,255,255,.35)" : on ? "#3b2a1e" : "#fff";
         ctx.fillText((i + 1) + " " + (lock ? "Later" : R.short), x + 6, 21);
         ctx.font = "800 10px Nunito";
         if (!lock) ctx.fillText(R.boards + " bd" + Object.entries(R.parts || {}).map(([c, n]) => " " + n + c).join(""), x + 6, 35);
@@ -1143,10 +1145,14 @@
       label("Spare boards: " + spares.length, 570, 30, spares.length ? "#bff0c0" : "rgba(255,255,255,.5)", 16);
       if (spares.length) { ctx.font = "800 12px Nunito"; ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText("Click a wall or its number to patch it", 650, 28); }
     }
-    // Menu button, top right
-    ctx.fillStyle = "rgba(255,255,255,.18)"; A.rr(ctx, MENU_X + 4, 5, W - MENU_X - 10, 36, 8);
-    ctx.fillStyle = "#fff"; for (let i = 0; i < 3; i++) ctx.fillRect(MENU_X + 14, 14 + i * 7, 16, 3);
-    ctx.font = "800 10px Nunito"; ctx.textAlign = "center"; ctx.fillText("Esc", MENU_X + 22, 38);
+    // Full screen and menu buttons, top right
+    ctx.fillStyle = "rgba(255,255,255,.18)"; A.rr(ctx, FULL_X, 5, 42, 36, 8); A.rr(ctx, MENU_X, 5, W - MENU_X - 6, 36, 8);
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.beginPath();
+    const fx = FULL_X + 21, fy = 19, d = SD.UI.isFull() ? -1 : 1;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const cx = fx + sx * 9, cy = fy + sy * 7; ctx.moveTo(cx, cy - sy * 5 * d); ctx.lineTo(cx, cy); ctx.lineTo(cx - sx * 5 * d, cy); }
+    ctx.stroke();
+    ctx.fillStyle = "#fff"; for (let i = 0; i < 3; i++) ctx.fillRect(MENU_X + 15, 12 + i * 7, 16, 3);
+    ctx.font = "800 10px Nunito"; ctx.textAlign = "center"; ctx.fillText("F", fx, 38); ctx.fillText("Esc", MENU_X + 23, 38);
     if (paused) { ctx.fillStyle = "rgba(20,14,8,.35)"; ctx.fillRect(0, 46, W, H - 46); }
     if (phase === "build") {
       ctx.fillStyle = "rgba(40,26,14,.72)"; ctx.fillRect(0, twoOn() && owned("safety") ? 500 : 514, 826, 40);
@@ -1274,8 +1280,17 @@
   const had = load();
   SD.Hook.init(G); applyClass(); save(); SD.save = save; SD.applyClass = applyClass;
   cfg = SG.waveCfg(G.level, G.wave);
-  if (had) { firstBoard = false; phase = "shop"; SD.UI.shop(G, () => startBuild(false)); }
-  else startBuild(false);
+  // Start screen first: pick how to play. A new game goes straight to wave 1; a saved one visits the store first.
+  if (had) firstBoard = false;
+  phase = "title";
+  function showTitle() {
+    const nx = G.level <= 5 ? "Next: Level " + G.level + ", wave " + G.wave : "Next: Endless, wave " + G.wave;
+    SD.UI.title(G, { next: had ? nx + ". Coins: " + G.coins : "New game", mode: G.two ? "two" : "one", onPlay: mode => {
+      G.two = mode === "two" && !remote; save(); setPlayers();
+      if (had) { phase = "shop"; SD.UI.shop(G, () => startBuild(false)); } else startBuild(false);
+    } });
+  }
+  showTitle();
   requestAnimationFrame(frame);
 
   // ---------- Online co-op (SD.Coop carries the messages) ----------

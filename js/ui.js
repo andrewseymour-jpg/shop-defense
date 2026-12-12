@@ -144,9 +144,9 @@
       // in stock from its level, once its station is in the shop
       const list = SD.UPGRADES.filter(u => u.round <= next && (!SD.stockOk || SD.stockOk(u)));
       const lv = G.level <= 5 ? "Level " + G.level + ": " + wc.scen.name + ", wave " + G.wave : "Endless: " + wc.scen.name + ", wave " + G.wave;
-      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><div style="text-align:left"><h2>Tool store</h2><div class="dim">${SD.Net.session() ? "<b>" + esc(SD.Net.session().name) + "</b>, " + esc(SD.Net.session().className) + ". " : ""}Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div></div><div class="row" style="margin:0;gap:8px"><button class="big alt" id="shopTwo" title="Two players on one keyboard">${G.two ? "2 players" : "1 player"}</button><button class="big alt" id="shopClass">Class</button><button class="big alt" id="shopBook">Book</button><button class="big alt" id="shopFull" title="Full screen (F)">Full screen</button><button class="big" id="shopGo">Start</button></div></div>`;
+      body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Tool store</h2><div class="row shopBtns" style="margin:0;gap:8px"><button class="big alt" id="shopFull">Full screen</button><button class="big alt" id="shopBook">Shop book</button><button class="big" id="shopGo">Start wave</button></div></div>
+        <div class="dim" style="text-align:left;margin-top:6px">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div>`;
       const dd = SD.Hook.daily();
-      if (G.two) body.insertAdjacentHTML("beforeend", `<div class="twoKeys"><span><b class="p1">P1</b> WASD to move, E to use</span><span><b class="p2">P2</b> arrows to move, / to use</span><span>Share the coins. More wood, more raiders.</span></div>`);
       if (dd) body.insertAdjacentHTML("beforeend", `<div class="daily ${G.daily.done ? "done" : ""}"><b>Daily challenge</b> ${dd.text}: ${G.daily.done ? "done!" : Math.min(G.daily.n, dd.n) + " / " + dd.n + " (+" + SD.Hook.DAILY_COINS + " coins)"}${G.days.run > 1 ? '<span class="run">Day ' + G.days.run + " in a row</span>" : ""}</div>`);
       for (const sec of SD.SECTIONS) {
         const items = list.filter(u => u.sec === sec);
@@ -171,11 +171,10 @@
         b.onclick = () => wear(l); cards.appendChild(b);
       });
       body.appendChild(cards);
-      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopFull").onclick = SD.UI.fullscreen; $("shopTwo").onclick = two; $("shopClass").onclick = klass;
-      setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } if (e.key === "2") { two(); return true; } if (e.key.toLowerCase() === "c") { klass(); return true; } if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return true; } return false; });
+      $("shopGo").onclick = go; $("shopBook").onclick = book; $("shopFull").onclick = () => { fullscreen(); setTimeout(() => { const b = $("shopFull"); if (b) b.textContent = isFull() ? "Leave full screen" : "Full screen"; }, 300); };
+      $("shopFull").textContent = isFull() ? "Leave full screen" : "Full screen";
+      setKeys(e => { if (e.key === "Enter") { go(); return true; } if (e.key.toLowerCase() === "b") { book(); return true; } if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return true; } return false; });
     }
-    function two() { G.two = !G.two; SD.FX.S.pick(); SD.save && SD.save(); const top = body.scrollTop; render(); body.scrollTop = top; }
-    function klass() { SD.UI.classPanel(G, () => { const top = body.scrollTop; render(); body.scrollTop = top; }); }
     function book() { SD.Book.open(G, () => { const top = body.scrollTop; render(); body.scrollTop = top; }); }
     function wear(l) {
       if (G.looks.on[l.kind] === l.id) return;
@@ -197,7 +196,7 @@
 
   // ---------- Class panel: join a class, leaderboard, play together online ----------
   let lbSort = "best", coopMsg = "";
-  function classPanel(G, onClose) {
+  function classPanel(G, onClose, onStart) {
     const body = $("classBody"), prev = keyHandler;
     function close() { show("ovClass", false); setKeys(prev); SD.Coop.setStatus(null); onClose && onClose(); }
     function render() {
@@ -219,7 +218,7 @@
           <div class="coop"><div><button class="big alt" id="cHost">Host a game</button></div>
             <div><input id="cCode" maxlength="4" placeholder="Room code" autocomplete="off" spellcheck="false"><button class="big alt" id="cJoin">Join</button></div></div>
           <div class="dim" id="cStatus">${esc(coopMsg || (SD.Net.online ? "One player hosts, the other types the room code." : "Demo mode: works between two tabs of this browser."))}</div>
-          ${SD.Coop.role() ? '<button class="big" id="cLeave" style="margin-top:6px">Stop playing together</button>' : ""}${demo}`;
+          <div class="row">${onStart ? '<button class="big" id="cStart" style="display:none">Start the game</button>' : ""}${SD.Coop.role() ? '<button class="big alt" id="cLeave">Stop playing together</button>' : ""}</div>${demo}`;
       }
       body.innerHTML = h;
       $("classClose").onclick = close;
@@ -242,7 +241,10 @@
         };
         body.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { lbSort = b.dataset.s; render(); });
         SD.Net.leaderboard().then(list => drawBoard(list)).catch(e => { const lb = $("lb"); if (lb) lb.textContent = e.message; });
-        const st = t => { coopMsg = t; const el = $("cStatus"); if (el) el.textContent = t; };
+        const showStart = () => { const b = $("cStart"); if (b) b.style.display = SD.Coop.role() === "host" && SD.Coop.friend() ? "" : "none"; };
+        const st = t => { coopMsg = t; const el = $("cStatus"); if (el) el.textContent = t; showStart(); };
+        showStart();
+        if ($("cStart")) $("cStart").onclick = () => { show("ovClass", false); setKeys(prev); SD.Coop.setStatus(null); onStart(); };
         SD.Coop.setStatus(st);
         $("cHost").onclick = () => { SD.Coop.host(st); render(); };
         $("cJoin").onclick = () => { SD.Coop.join($("cCode").value, st); render(); };
@@ -261,6 +263,66 @@
     render(); show("ovClass", true);
     setKeys(e => { if (e.key === "Escape") { close(); return true; } return e.target && e.target.tagName === "INPUT" ? false : true; });
   }
+  // ---------- Start screen: pick how to play. Class, book and full screen below. ----------
+  // o: { next (words for where you're up to), mode ("one" | "two"), onPlay(mode) }
+  function title(G, o) {
+    const body = $("titleBody");
+    const P = SD.Art.person;
+    const kid = (c, x, y, k, look) => { c.save(); c.translate(x, y); c.scale(k, k); P(c, 0, 0, Object.assign({ face: 1 }, look)); c.restore(); };
+    const L = SD.Hook.look, me = { shirt: L("shirt").col, apron: L("apron").col, hat: L("hat").id, hatCol: L("hat").col };
+    const p2 = { shirt: "#8e44ad", apron: "#4a6a9a", hat: "hatCap", hatCol: "#3c8dd6" };
+    const pics = {
+      one: () => pic(150, 92, c => { kid(c, 75, 86, 1, me); }),
+      two: () => pic(150, 92, c => { kid(c, 50, 86, 0.95, me); kid(c, 102, 86, 0.95, p2); }),
+      online: () => pic(150, 92, c => {
+        kid(c, 34, 86, 0.85, me); kid(c, 118, 86, 0.85, p2);
+        c.strokeStyle = "#3c8dd6"; c.lineWidth = 3; c.lineCap = "round";
+        for (const r of [8, 15, 22]) { c.beginPath(); c.arc(76, 52, r, Math.PI * 1.2, Math.PI * 1.8); c.stroke(); }
+        c.fillStyle = "#3c8dd6"; c.beginPath(); c.arc(76, 52, 3, 0, 7); c.fill();
+      })
+    };
+    function render() {
+      const ses = SD.Net.session(), host = SD.Coop.role() === "host", friend = SD.Coop.friend();
+      const who = ses ? `In class <b>${esc(ses.className)}</b> as <b>${esc(ses.name)}</b>` : "Not in a class yet";
+      const onl = host && friend ? ["Start online game", "Your friend is here"] : host ? ["Online with a friend", "Room " + esc(SD.Coop.room()) + ": waiting"] : ["Online with a friend", ses ? "Two computers, a room code" : "Join your class first"];
+      body.innerHTML = `<h1>Shop Defense</h1>
+        <div class="tag1">Mill the wood. Build the defenses. Hold the fort.</div>
+        <div class="who">${esc(o.next)}<span>${who}</span></div>
+        <div class="modes">
+          <button class="mode${o.mode === "one" ? " last" : ""}" id="tOne"><span class="key">1</span><b>Play alone</b><small>Arrow keys to move</small></button>
+          <button class="mode${o.mode === "two" ? " last" : ""}" id="tTwo"><span class="key">2</span><b>Two players</b><small>One keyboard: WASD and arrows</small></button>
+          <button class="mode${host ? " last" : ""}" id="tOnline"><span class="key">3</span><b>${onl[0]}</b><small>${onl[1]}</small></button>
+        </div>
+        <div class="row tRow">
+          <button class="big alt" id="tClass">My class</button>
+          <button class="big alt" id="tBook">Shop book</button>
+          <button class="big alt" id="tFull">${isFull() ? "Leave full screen" : "Full screen"}</button>
+        </div>
+        <div class="tFoot">Teacher? <a href="teacher.html">Open the teacher page</a></div>`;
+      [["tOne", "one"], ["tTwo", "two"], ["tOnline", "online"]].forEach(([id, k]) => $(id).insertBefore(pics[k](), $(id).querySelector("b")));
+      $("tOne").onclick = () => play("one");
+      $("tTwo").onclick = () => play("two");
+      $("tOnline").onclick = () => host && friend ? play("one") : SD.UI.classPanel(G, render, () => play("one"));
+      $("tClass").onclick = () => SD.UI.classPanel(G, render, () => play("one"));
+      $("tBook").onclick = () => SD.Book.open(G, () => { setKeys(keys); render(); });
+      $("tFull").onclick = () => { fullscreen(); setTimeout(render, 300); };
+      setKeys(keys);
+      setTimeout(() => { const b = $(o.mode === "two" ? "tTwo" : "tOne"); b && b.focus(); }, 30);
+    }
+    function keys(e) {
+      const k = e.key.toLowerCase();
+      if (k === "1") { play("one"); return true; }
+      if (k === "2") { play("two"); return true; }
+      if (k === "3") { $("tOnline").click(); return true; }
+      if (k === "c") { $("tClass").click(); return true; }
+      if (k === "b") { $("tBook").click(); return true; }
+      if (k === "f") { $("tFull").click(); return true; }
+      return false;
+    }
+    function play(mode) { show("ovTitle", false); setKeys(null); SD.FX.S.pick(); o.onPlay(mode); }
+    render(); show("ovTitle", true);
+  }
+
   // ---------- Full screen ----------
   function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
   function fullscreen() {
@@ -307,7 +369,7 @@
     render(); show("ovMenu", true); setKeys(handler);
   }
 
-  function closeAll() { ["ovShop", "ovSum", "ovClass", "ovBook", "ovMenu"].forEach(id => show(id, false)); setKeys(null); }
+  function closeAll() { ["ovShop", "ovSum", "ovClass", "ovBook", "ovMenu", "ovTitle"].forEach(id => show(id, false)); setKeys(null); }
 
-  SD.UI = { menu, fullscreen, isFull, fastener, summary, shop, onKey, busy: () => !!keyHandler, setKeys, getKeys: () => keyHandler, upgPic, spritePic, classPanel, closeAll };
+  SD.UI = { title, menu, fullscreen, isFull, fastener, summary, shop, onKey, busy: () => !!keyHandler, setKeys, getKeys: () => keyHandler, upgPic, spritePic, classPanel, closeAll };
 })();

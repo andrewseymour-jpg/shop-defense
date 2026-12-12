@@ -59,7 +59,7 @@
       if (!m || m.from === me || (m.to && m.to !== me)) return;
       if (ev === "hello" && (!friend || friend === m.from)) {
         const first = !friend; friend = m.from;
-        if (first) { SD.Game.startHost(m.d); wrapFx(); SD.Hook.toast(m.d.name + " joined!", "Room " + room, "daily"); status(m.d.name + " joined! Press Start."); }
+        if (first) { SD.Game.startHost(m.d); wrapFx(); SD.Hook.toast(m.d.name + " joined!", "Room " + room, "daily"); status(m.d.name + " joined! Press Start the game."); }
         send("welcome", { name: myName(), look: SD.Game.myLook() });
       }
       if (m.from !== friend) return;
