@@ -33,22 +33,25 @@ Then bump `js/config.js?v=` in `index.html` and `teacher.html`.
 ## 3. Host the game on a normal website
 
 Pages on claude.ai can't connect to other servers, so the claude.ai copy always stays in
-demo mode. Put the game folder on any static host instead. Netlify is free and simple:
+demo mode. Host the game folder with GitHub Pages:
 
-1. Sign in at netlify.com with GitHub.
-2. **Add new site > Import an existing project > GitHub**, pick the `shop-defense` repository
-   (allow Netlify to see it), branch `claude/practical-lamport-3p8mps`.
-3. Leave the build command empty and set the publish directory to `/` (the repository's top).
-4. Deploy. You get an address like `https://shop-defense-123.netlify.app`. The teacher page is
-   that address plus `/teacher.html`. Every push to that branch updates the site.
+1. GitHub Pages is free for **public** repositories (private ones need GitHub Pro, free for
+   teachers through GitHub Education). To make it public: the repository's **Settings > General >
+   Danger Zone > Change visibility > Public**. Nothing secret is in the code: the Supabase key in
+   `js/config.js` is meant to be public, and passwords and PINs live only (hashed) in Supabase.
+2. **Settings > Pages**: under **Build and deployment**, choose **Deploy from a branch**, branch
+   `claude/practical-lamport-3p8mps`, folder `/ (root)`, and **Save**.
+3. After a minute the game is at `https://<your-user>.github.io/shop-defense/` and the teacher page
+   at `.../shop-defense/teacher.html`. Every push to that branch updates it.
 
-Cloudflare Pages works the same way. GitHub Pages needs the repository to be public, or a GitHub
-Pro account (free for teachers through GitHub Education).
+GitHub Pages has no limit on players. Its soft limits (100 GB of downloads a month, 1 GB per site)
+are far above what a class uses: the whole game is about a quarter of a megabyte.
+
+To use a Google Site as the class's front page, add a button or link to the game's address.
+Avoid embedding the game inside the Google Site: Chromebooks can block saving in an embedded frame.
 
 Check from a student Chromebook that the school's web filter allows the game's address and
 `*.supabase.co`.
-The anon key is meant to be public: with it, a browser can only call the game's `sd_*`
-functions. Students can't read the tables or anyone's PIN.
 
 ## 4. Make your class
 
