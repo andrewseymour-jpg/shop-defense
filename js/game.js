@@ -367,9 +367,50 @@
   });
   addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
   addEventListener("blur", () => { keys = {}; });
+  // Touch (phones, tablets, touch Chromebooks): while the shop runs, a finger put down on the world becomes a joystick
+  // under it (drag to walk); a quick tap with no drag is a click. The Use button does what Space does.
+  // Other keys all have buttons or taps already (build tiles, Raid!, the place tray, speed, the menu).
+  let touchSeen = false, stick = null;
+  const USE_BTN = { x: 884, y: 412, r: 36 };
+  const onUse = (mx, my) => Math.hypot(mx - USE_BTN.x, my - USE_BTN.y) < USE_BTN.r + 6;
+  const touchWalk = () => shopOn() && !choosing() && !paused && !fortView;
+  const evXY = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
   cv.addEventListener("pointerdown", e => {
     FX.unlock();
-    const r = cv.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height;
+    const [mx, my] = evXY(e);
+    if (e.pointerType === "touch") {
+      touchSeen = true;
+      if (touchWalk() && onUse(mx, my)) { const who = guest ? 1 : 0; if (players[who]) use(players[who]); S.tick(); return; }
+      if (touchWalk() && !stick && my > 46 && my < 456 && !recipeAt(mx, my)) { stick = { id: e.pointerId, ox: mx, oy: my, x: mx, y: my, t0: performance.now(), moved: false }; return; }
+    }
+    clickAt(mx, my, e);
+  });
+  function stickEnd(e) {
+    if (!stick || e.pointerId !== stick.id) return;
+    const st = stick; stick = null;
+    if (!st.moved && performance.now() - st.t0 < 350) clickAt(st.ox, st.oy, e); // a tap
+  }
+  addEventListener("pointerup", stickEnd); addEventListener("pointercancel", stickEnd);
+  // the joystick as a screen direction, or null
+  function stickDir() {
+    if (!stick || !stick.moved) return null;
+    const vx = stick.x - stick.ox, vy = stick.y - stick.oy, l = Math.hypot(vx, vy);
+    return l < 8 ? null : [vx / l, vy / l];
+  }
+  function drawTouch() {
+    if (!touchSeen) return;
+    if (touchWalk()) {
+      ctx.globalAlpha = 0.85; ctx.fillStyle = "#3c8dd6"; ctx.beginPath(); ctx.arc(USE_BTN.x, USE_BTN.y, USE_BTN.r, 0, 7); ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1; ctx.textAlign = "center"; label("Use", USE_BTN.x, USE_BTN.y + 7, "#fff", 20);
+    }
+    if (stick && stick.moved) {
+      const vx = stick.x - stick.ox, vy = stick.y - stick.oy, l = Math.hypot(vx, vy), k = l > 44 ? 44 / l : 1;
+      ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(stick.ox, stick.oy, 48, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.beginPath(); ctx.arc(stick.ox + vx * k, stick.oy + vy * k, 20, 0, 7); ctx.fill();
+    }
+  }
+  function clickAt(mx, my, e) {
     drag = { x: e.clientX, y: e.clientY, on: false };
     if (mx > MENU_X && my < 46) { openMenu(); return; }
     if (mx > FULL_X && mx < FULL_X + 42 && my < 46) { SD.UI.fullscreen(); return; }
@@ -386,7 +427,7 @@
     if (phase === "build" && mx > 830 && my > 492) endBuild(true);
     if (phase === "place") placeClick(mx, my);
     if (phase === "defend" && my > 496 && mx > SPX) { SPEEDS.forEach((n, i) => { if (mx > SPX + i * 60 && mx < SPX + i * 60 + 54) setSpeed(n); }); return; }
-  });
+  }
 
   // The shop keeps running during the raid: players walk, stations work, defenses get built
   const shopOn = () => phase === "build" || phase === "defend";
@@ -412,6 +453,7 @@
       const sets = [ARROWS, WASD];
       let sx = 0, sy = 0;
       for (const [u, d, l, r] of sets) { if (keys[u]) sy = -1; if (keys[d]) sy = 1; if (keys[l]) sx = -1; if (keys[r]) sx = 1; }
+      const sd = stickDir(); if (sd && i === (guest ? 1 : 0)) { sx = sd[0] / 2; sy = sd[1]; } // movePlayer doubles sx, so this walks the way the finger points
       as(pl, () => movePlayer(dt, sx, sy));
     });
   }
@@ -1634,6 +1676,7 @@
       ctx.fillStyle = "rgba(40,26,14,.72)"; ctx.fillRect(0, twoOn() && owned("safety") ? 500 : 514, 826, 40);
       ctx.fillStyle = "#d9483b"; A.rr(ctx, 836, 498, 114, 34, 9); label("Raid! (Enter)", 893, 521, "#fff", 16);
       ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "#fff7e6";
+      if (touchSeen) ctx.fillText("Drag to walk. Walk into a station to use it. Tap things to see them.", 12, 528); else
       ctx.fillText(guest ? "You are player 2.   Arrows: move   Walk into it: use   Enter: raid" : remote ? "Online with " + remote.name + ".   Arrows: move   Walk into it: use" : "Arrows: move   Walk into a station to use it   Esc: menu", 12, 528);
       if (owned("safety")) gearRow();
     }
@@ -1763,7 +1806,7 @@
     if (cfg.scen.rain && phase !== "shop") SG.rain(ctx, clock);
     drawHud(); drawClose(); drawBanner(dt);
     if (fortView) drawFortView();
-    drawInfo(dt);
+    drawInfo(dt); drawTouch();
     if (sellAsk != null) drawSellBox(); // on top of the banner
     if (layoutGame) drawLayoutGame(); SD.Hook.drawToasts(dt);
     requestAnimationFrame(frame);
@@ -1792,6 +1835,7 @@
     panBy(e.deltaX * k * 0.7 / cam.z, e.deltaY * k * 0.7 / cam.z);
   }, { passive: false });
   cv.addEventListener("pointermove", e => {
+    if (stick && e.pointerId === stick.id) { [stick.x, stick.y] = evXY(e); if (Math.hypot(stick.x - stick.ox, stick.y - stick.oy) > 10) stick.moved = true; return; }
     { const r = cv.getBoundingClientRect(); hover = { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
     if (!drag || !(e.buttons & 1) || !canPan()) { drag = null; return; }
     const r = cv.getBoundingClientRect(), sx = W / r.width, dx = (e.clientX - drag.x) * sx, dy = (e.clientY - drag.y) * sx;
