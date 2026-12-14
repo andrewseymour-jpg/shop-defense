@@ -2,21 +2,21 @@
 (function () {
   const $ = id => document.getElementById(id);
 
-  // Tools you start with, then every store tool. fact: one short, true thing to know.
+  // Tools you start with (crosscut saw, hammer, safety gear), then every store tool, the basic hand tools first. fact: one short, true thing to know.
   const START = [
-    { id: "_jack", name: "Jack plane", pic: () => SD.Art.STATIONS.jointer("hand"), fact: "A long hand plane. Its length rides over the low spots, so it flattens a board." },
-    { id: "_smooth", name: "Smoothing plane", pic: () => SD.Art.STATIONS.planer("hand"), fact: "A short plane for the last thin shavings. Plane with the grain to stop tearout." },
-    { id: "_rip", name: "Rip saw", pic: () => SD.Art.STATIONS.rip("hand"), fact: "Its teeth are like little chisels. Rip saws cut along the grain." },
     { id: "_cross", name: "Crosscut saw", pic: () => SD.Art.STATIONS.cross("hand"), fact: "Its teeth are like little knives. Crosscut saws cut across the grain." },
-    { id: "_tape", name: "Tape and square", pic: () => SD.Art.STATIONS.layout(), fact: "Measure twice, cut once. The square makes your line 90 degrees to the edge." },
-    { id: "_coping", name: "Coping saw", pic: () => SD.Art.STATIONS.curve("coping"), fact: "A thin blade in a frame for tight curves. The teeth point toward the handle." },
-    { id: "_brace", name: "Brace and bit", pic: () => SD.Art.STATIONS.drill("brace"), fact: "Turn the handle in a circle to drill. People used it for hundreds of years." },
-    { id: "_chisel", name: "Chisel and mallet", pic: () => SD.Art.STATIONS.router("chisel"), fact: "Keep the bevel facing the waste. Hit the chisel with a mallet, not a hammer." },
     { id: "_hammer", name: "Hammer and nails", pic: () => SD.Art.STATIONS.assembly("hand"), fact: "A nail should be about 3 times as long as the board it goes through." },
-    { id: "_broom", name: "Broom", pic: () => SD.Art.STATIONS.dust("broom"), fact: "Sawdust on the floor is slippery, and chips can get pressed into your boards." },
     { id: "_gear", name: "Safety gear", pic: () => SD.Art.STATIONS.safety(), fact: "Glasses for every power tool, ear muffs for loud ones, a push stick on the table saw." }
   ];
   const FACTS = {
+    jack: "A long hand plane. Its length rides over the low spots, so it flattens a board.",
+    smooth: "A short plane for the last thin shavings. Plane with the grain to stop tearout.",
+    ripsaw: "Its teeth are like little chisels. Rip saws cut along the grain.",
+    tape: "Measure twice, cut once. The square makes your line 90 degrees to the edge.",
+    coping: "A thin blade in a frame for tight curves. The teeth point toward the handle.",
+    brace: "Turn the handle in a circle to drill. People used it for hundreds of years.",
+    chisel: "Keep the bevel facing the waste. Hit the chisel with a mallet, not a hammer.",
+    broom: "Sawdust on the floor is slippery, and chips can get pressed into your boards.",
     boots: "Wear closed shoes in the shop. Steel toes guard your feet from dropped boards.",
     sneak: "Good grip matters: sawdust on the floor is slippery. Sweep it up.",
     stone: "A sharp tool is a safe tool. A dull one needs more force and slips.",

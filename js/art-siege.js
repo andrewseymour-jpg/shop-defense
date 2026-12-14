@@ -6,27 +6,8 @@
     box(c, P, 0.1, 0.1, 0, w - 0.2, d - 0.2, h - 6, sh(col || DARK, -0.25));
     box(c, P, 0, 0, h - 6, w, d, 6, col || WOOD);
   }
-  function stroke(c, pts, col, w) {
-    c.lineCap = "round"; c.lineJoin = "round";
-    c.strokeStyle = OL; c.lineWidth = w + 3; c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => c.lineTo(p[0], p[1])); c.stroke();
-    c.strokeStyle = col; c.lineWidth = w; c.stroke();
-  }
+  const { stroke, up, shape, smooth, ring, flat, cordless, handRouter } = A.kit;
 
-  // A side-view picture standing upright on the bench: u runs along the x axis (px), v up (px)
-  const up = (P, x0, y0, z0, k, vk) => (u, v) => P(x0 + u / (k || 36), y0, z0 + v * (vk || 1));
-  function shape(c, pts, fill, lw) {
-    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => c.lineTo(p[0], p[1])); c.closePath();
-    c.fillStyle = fill; c.fill(); c.strokeStyle = OL; c.lineWidth = lw || 2; c.lineJoin = "round"; c.stroke();
-  }
-  // round off a list of points (a few chaikin passes) so a frame looks bent, not folded
-  function smooth(pts, n) {
-    for (let k = 0; k < (n || 3); k++) {
-      const o = [pts[0]];
-      for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
-      o.push(pts[pts.length - 1]); pts = o;
-    }
-    return pts;
-  }
   // Coping saw: a deep D-shaped steel frame, the thin blade across the open side, a wooden handle in line with the blade
   function copingSaw(c, Q) {
     const frame = smooth([[0, 2], [-2, 34], [6, 46], [56, 48], [66, 36], [64, 2]].map(p => Q(p[0], p[1])), 3);
@@ -86,7 +67,7 @@
       }
       bench(c, P, 1, 1.2, 30, "#8a6440");
       box(c, P, 0.15, 0.3, 30, 0.7, 0.6, 4, "#c9a26a");
-      if (v === "drill") { box(c, P, 0.3, 0.4, 34, 0.45, 0.2, 12, "#f2b632"); box(c, P, 0.4, 0.45, 22, 0.15, 0.12, 12, "#333"); }
+      if (v === "drill") cordless(c, up(P, 0.5, 0.75, 34, 36));
       else {
         const a = P(0.5, 0.6, 34), b = P(0.5, 0.6, 70);
         stroke(c, [a, b], "#8a9aa2", 2.5); stroke(c, [P(0.5, 0.6, 50), P(0.75, 0.6, 52), P(0.75, 0.6, 60), P(0.5, 0.6, 62)], "#8a9aa2", 2.5);
@@ -103,15 +84,30 @@
         return;
       }
       if (v === "table") {
-        box(c, P, 0.15, 0.15, 0, 0.9, 0.7, 28, "#2b8a4a"); box(c, P, 0, 0, 28, 1.2, 1, 6, "#d8d0c0");
-        box(c, P, 0.1, 0.15, 34, 1.0, 0.12, 10, "#c9862b");
-        box(c, P, 0.55, 0.45, 34, 0.1, 0.1, 4, "#e7e7e7");
+        // router table: a cabinet with two doors, a laminate top, the split fence with its dust port, the bit in the plate
+        const G = "#2b8a4a";
+        box(c, P, 0.12, 0.12, 0, 0.96, 0.76, 26, G);
+        for (const x of [0.2, 0.62]) { box(c, P, x, 0.88, 5, 0.38, 0.02, 17, sh(G, -0.15), { edge: false }); const k = P(x + (x < 0.5 ? 0.33 : 0.05), 0.9, 14); c.fillStyle = "#c9d1d5"; c.beginPath(); c.arc(k[0], k[1], 1.6, 0, 7); c.fill(); }
+        box(c, P, 0, 0, 26, 1.2, 1, 5, "#e8e2d4", { top: "#efe9dc" });
+        shape(c, flat(P, 0.6, 0.55, 31.2, 0.2), "#8a949a", 1.4);                       // insert plate
+        shape(c, flat(P, 0.6, 0.55, 31.4, 0.05), "#e4e9ec", 1.2);                      // the bit
+        box(c, P, 0.05, 0.18, 31, 0.5, 0.12, 10, "#c9862b"); box(c, P, 0.65, 0.18, 31, 0.5, 0.12, 10, "#c9862b"); // split fence
+        box(c, P, 0.5, 0.06, 33, 0.2, 0.14, 8, "#555");                                // dust port behind the bit
+        box(c, P, 0.8, 0.98, 20, 0.22, 0.06, 7, "#333"); { const r = P(0.88, 1.04, 25); c.fillStyle = "#d9483b"; c.beginPath(); c.arc(r[0], r[1], 2.4, 0, 7); c.fill(); } // switch
+        box(c, P, 0.05, 0.62, 31, 0.3, 0.06, 8, "#f2c400");                            // featherboard
         return;
       }
       bench(c, P, 1.2, 1, 30, "#8a6440");
       box(c, P, 0.15, 0.3, 30, 0.9, 0.4, 4, "#c9a26a");
-      if (v === "router") { box(c, P, 0.4, 0.35, 34, 0.35, 0.3, 16, "#2b8a4a"); box(c, P, 0.3, 0.3, 34, 0.55, 0.4, 3, "#333"); }
-      else { box(c, P, 0.3, 0.6, 34, 0.5, 0.06, 3, "#c0c0c0"); box(c, P, 0.75, 0.57, 34, 0.25, 0.12, 5, "#c9862b"); box(c, P, 0.6, 0.15, 34, 0.15, 0.15, 10, "#a5703f"); box(c, P, 0.5, 0.18, 44, 0.35, 0.1, 6, "#a5703f"); }
+      if (v === "router") handRouter(c, up(P, 0.3, 0.6, 34, 36));
+      else {
+        // chisel lying on the bench, a wooden mallet standing on its head
+        const Q = up(P, 0.15, 0.75, 34, 40);
+        shape(c, [Q(0, 0), Q(16, 0), Q(16, 3), Q(0, 1.5)], "#d6dde0", 1.4); shape(c, [Q(16, 0), Q(20, 0), Q(20, 4), Q(16, 4)], "#c9a227", 1.4); shape(c, smooth([Q(20, 0), Q(36, 0), Q(38, 3), Q(36, 6), Q(20, 5)], 1), "#c07a3a", 1.6);
+        const M = up(P, 0.55, 0.45, 34, 40);
+        shape(c, [M(0, 0), M(18, 0), M(18, 12), M(0, 12)], "#b98a55"); shape(c, [M(0, 9), M(18, 9), M(18, 12), M(0, 12)], "#a5703f", 1.4);
+        stroke(c, [M(9, 12), M(9, 34)], "#c07a3a", 4);
+      }
     })
   });
 

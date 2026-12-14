@@ -120,7 +120,8 @@
   }
   function upgPic(u) {
     const A = SD.Art.STATIONS;
-    const map = { j6: () => A.jointer("j6"), j8: () => A.jointer("j8"), bplaner: () => A.planer("bench"),
+    const map = { jack: () => A.jointer("hand"), smooth: () => A.planer("hand"), ripsaw: () => A.rip("hand"), coping: () => A.curve("coping"),
+      brace: () => A.drill("brace"), chisel: () => A.router("chisel"), tape: () => A.layout(), broom: () => A.dust("broom"), j6: () => A.jointer("j6"), j8: () => A.jointer("j8"), bplaner: () => A.planer("bench"),
       fplaner: () => A.planer("floor"), jig: () => A.assembly("handJ"),
       circ: () => A.rip("circ"), tablesaw: () => A.tablesaw(""), riving: () => A.tablesaw("g"), feeder: () => A.tablesaw("gf"),
       mitre: () => A.mitre(""), stop: () => A.mitre("S"), infeed: () => A.planer("benchQ"),
@@ -216,6 +217,9 @@
       const lv = G.level <= 5 ? "Level " + G.level + ": " + wc.scen.name + ", Wave " + G.wave : "Endless: " + wc.scen.name + ", Wave " + G.wave;
       body.innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Tool store</h2><div class="row shopBtns" style="margin:0;gap:8px"><button class="big alt" id="shopHome">Home</button><button class="big alt" id="shopBook">Shop book</button><button class="big alt" id="shopFort">View fort</button><button class="big" id="shopGo">Start wave</button></div></div>
         <div class="dim" style="text-align:left;margin-top:6px">Coins: <b style="color:#3b2a1e">${G.coins}</b>. Next: ${lv}. ${wc.scen.note}</div>`;
+      // new basic tools this wave: each adds a station to the shop
+      const fresh = list.filter(u => u.opens && SD.stockNew && SD.stockNew(u));
+      if (fresh.length) body.insertAdjacentHTML("beforeend", `<div class="daily"><b>New tools in stock</b> ${fresh.map(u => u.name).join(", ")}. Each one adds a station to your shop.</div>`);
       const dd = SD.Hook.daily();
       if (dd) body.insertAdjacentHTML("beforeend", `<div class="daily ${G.daily.done ? "done" : ""}"><b>Daily challenge</b> ${dd.text}: ${G.daily.done ? "done!" : Math.min(G.daily.n, dd.n) + " / " + dd.n + " (+" + SD.Hook.DAILY_COINS + " coins)"}${G.days.run > 1 ? '<span class="run">Day ' + G.days.run + " in a row</span>" : ""}</div>`);
       for (const sec of SD.SECTIONS) {
@@ -224,7 +228,7 @@
         const h = document.createElement("h3"); h.className = "shelf"; h.textContent = sec; body.appendChild(h);
         const cards = document.createElement("div"); cards.className = "cards shelfCards";
         items.forEach(u => {
-          const st = status(u), isNew = u.round === next && !G.has(u.id);
+          const st = status(u), isNew = (u.round === next || (SD.stockNew && SD.stockNew(u))) && !G.has(u.id);
           const extra = `<span class="tag ${u.tag}">${u.tag}</span>${isNew ? '<span class="tag new">new</span>' : ""}<div class="price${typeof st.price === "string" ? " skill" : ""}">${st.price}</div>`;
           const b = card("", upgPic(u), u.name, u.note, extra, "small " + st.cls);
           b.onclick = () => buy(u); cards.appendChild(b);

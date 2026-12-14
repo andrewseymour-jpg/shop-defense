@@ -50,7 +50,7 @@
   const stageOf = (level, wave) => level <= 5 ? (level - 1) * WAVES_PER_LEVEL + wave : 99;
 
   const ENEMY = {
-    // many weak enemies: a stray catapult splash (0.75) knocks out a raider. Raiders, big raiders and ladders (stopped by a gate
+    // many weak enemies: a catapult rock (CAT_DMG in game.js) takes 2 or 3 hits to stop a raider, and its splash is small. Raiders, big raiders and ladders (stopped by a gate
     // or a braced post) crash into the wall once and are gone; dmg * pat * 0.4 is the hit
     raider: { name: "Raiders", hp: 0.6, sp: 1.5, dmg: 3, pat: 4, coins: 1 },
     big: { name: "Big raiders", hp: 1.2, sp: 1.05, dmg: 5.5, pat: 6, coins: 2 },

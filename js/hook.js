@@ -36,7 +36,7 @@
     { id: "perfect", text: "Get 3 stars on a wave", stat: "perfect", n: 1 },
     { id: "patch", text: "Repair 3 walls", stat: "patch", n: 3 },
     { id: "screws", text: "Build 2 defenses with screws", stat: "screwBuilt", n: 2 },
-    { id: "sweep", text: "Sweep up 5 times", stat: "sweep", n: 5, from: 3 },
+    { id: "sweep", text: "Sweep up 5 times", stat: "sweep", n: 5, from: 3, st: "dust" },
     { id: "gear", text: "Gear on fast, 3 rounds", stat: "quickGear", n: 3, from: 4 }
   ];
   const DAILY_COINS = 15;
@@ -90,7 +90,7 @@
   function daily() {
     if (!G) return null;
     const st = SD.Siege.stageOf(G.level, G.wave), i = DAILY.findIndex(d => d.id === G.daily.id);
-    for (let k = 0; k < DAILY.length; k++) { const d = DAILY[(i + k) % DAILY.length]; if (!d.from || st >= d.from) return d; }
+    for (let k = 0; k < DAILY.length; k++) { const d = DAILY[(i + k) % DAILY.length]; if ((!d.from || st >= d.from) && (!d.st || !SD.hasStation || SD.hasStation(d.st))) return d; }
     return DAILY[0];
   }
 

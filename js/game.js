@@ -56,6 +56,8 @@
         mastery: Object.assign({ J: 0, P: 0, R: 0, L: 0, A: 0, S: 0, D: 0, M: 0 }, s.mastery),
         stats: s.stats, badges: s.badges, looks: s.looks, days: s.days, daily: s.daily });
       if (s && s.fort) fortIn(s.fort);
+      // saves from before basic hand tools were sold: give the ones whose station they already had
+      if (s && !s.basics) { const stg = SG.stageOf(G.level, G.wave); for (const u of SD.UPGRADES) if (u.opens && ST[u.opens].stage <= stg && !G.has(u.id)) G.upgrades.push(u.id); }
       if (G.best > 0 && G.best < 1000) G.best = Math.floor(G.best / 10) * 1000 + G.best % 10; // old saves: level * 10 + wave
       return !!s;
     } catch (e) { return false; }
@@ -77,7 +79,7 @@
   }
   function saveData() {
     const d = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best, mastery: G.mastery, stats: G.stats, badges: G.badges, looks: G.looks, days: G.days, daily: G.daily };
-    d.quickBest = G.quickBest || 0; d.fort = fortData();
+    d.quickBest = G.quickBest || 0; d.fort = fortData(); d.basics = 1;
     if (careerStash) Object.assign(d, careerStash);
     return coopStash ? Object.assign(d, coopStash) : d; // a co-op guest keeps their own progress
   }
@@ -151,12 +153,22 @@
     const s = ST[k];
     if (s.own && !G.has(s.own)) return false;
     // safety gear shows up with the first power tool (or at level 2)
-    if (s.gear) return stage() >= 4 || G.has("drill") || G.has("brad") || PROC.some(p => p !== "layout" && open(p) && tool(p).kind !== "hand");
-    return open(k);
+    if (s.gear) return stage() >= 4 || G.has("drill") || G.has("brad") || PROC.some(p => p !== "layout" && owned(p) && tool(p).kind !== "hand");
+    return open(k) && bought(k);
   }
   const open = k => !ST[k].stage || stage() >= ST[k].stage;
+  // A station joins the shop once its wave comes AND you bought a tool for it (a basic hand tool, or a power tool).
+  // Lumber, scrap, crosscut saw and assembly (hammer) are there from the start; safety gear comes with the first power tool.
+  const STATION_TOOLS = { jointer: ["jack", "j6", "j8"], planer: ["smooth", "bplaner", "fplaner"], rip: ["ripsaw", "tablesaw", "circ"], curve: ["coping", "jigsaw", "scroll", "bandsaw"],
+    drill: ["brace", "drill", "press"], router: ["chisel", "router", "rtable", "cnc"], dust: ["broom", "vac", "dc", "cyclone"], layout: ["tape"] };
+  const bought = k => !STATION_TOOLS[k] || STATION_TOOLS[k].some(id => G.has(id));
+  // the basic tool that adds a station (for "Buy a ... first")
+  const starterFor = k => SD.UPGRADES.find(u => u.opens === k);
+  SD.hasStation = k => owned(k);
+  // in the store: new this wave (its station's wave just came)
+  SD.stockNew = u => !!(u.st && ST[u.st] && ST[u.st].stage === stage() && !G.has(u.id));
   // steps boards need right now (cut is always on)
-  const openSteps = () => ["J", "P", "R", "L"].filter(c => open(STEP_ST[c])).concat("C");
+  const openSteps = () => ["J", "P", "R", "L"].filter(c => owned(STEP_ST[c])).concat("C");
   function handsFull() { return !!(player.carry || player.tool); }
   // Dust: where each machine's dust goes
   function collected(k) {
@@ -206,6 +218,12 @@
   SD.stockOk = u => !u.st || !ST[u.st] || open(u.st);
   const levelName = () => G.level <= 5 ? "Level " + G.level : "Endless";
   const waveName = () => G.level <= 5 ? "Wave " + G.wave + " of " + SG.WAVES_PER_LEVEL : "Wave " + G.wave;
+  // what a locked defense still needs: the basic tool for each missing part's station
+  function needWords(R) {
+    const miss = Object.keys(R.parts || {}).map(c => CODE_ST[c]).filter(k => !owned(k));
+    const names = miss.map(k => { const u = starterFor(k); return u ? u.name : tool(k).name; });
+    return names.length ? "Buy " + names.join(" and ") + " in the store" : "Needs a tool from the store";
+  }
   const recipeOpen = id => SD.RECIPES[id].round <= G.level && Object.keys(SD.RECIPES[id].parts || {}).every(c => owned(CODE_ST[c]));
 
   // Two players: more raiders (the lumber rack never runs out)
@@ -235,6 +253,8 @@
     const ids = Object.keys(SD.RECIPES), newDef = G.wave === 1 && G.level <= 5 ? ids.filter(id => SD.RECIPES[id].round === G.level && recipeOpen(id)) : [];
     const parts = [];
     if (fresh.length) parts.push("New: " + fresh.join(", "));
+    const inStore = Object.keys(STATION_TOOLS).filter(k => ST[k].stage === stage() && !owned(k)).map(k => starterFor(k).name);
+    if (inStore.length && !careerStash) parts.push("New in the store: " + inStore.join(", "));
     if (newDef.length) parts.push("Build: " + newDef.map(id => SD.RECIPES[id].short + " (" + (ids.indexOf(id) + 1) + ")").join(", "));
     const sub = parts.length ? parts.join(". ") : waveName() + ". " + cfg.scen.note;
     banner = { text: G.level <= 5 ? levelName() + ": " + cfg.scen.name : "Endless: " + cfg.scen.name, sub, t: 0, long: parts.length > 0 };
@@ -360,7 +380,7 @@
     } else if (shopOn()) {
       const n = parseInt(e.key, 10);
       const ids = Object.keys(SD.RECIPES);
-      if (n >= 1 && n <= ids.length && recipeOpen(ids[n - 1])) { recipe = ids[n - 1]; S.tick(); }
+      if (n >= 1 && n <= ids.length && recipeOpen(ids[n - 1])) setRecipe(ids[n - 1]);
       if (e.key === "Enter" && phase === "build") endBuild(true);
       if (phase === "defend" && e.key.toLowerCase() === "x") setSpeed(nextSpeed());
     } else if (phase === "place") {
@@ -457,7 +477,7 @@
     if (fortView) { if (inBox(mx, my, FORT_BACK)) leaveFort(); else info = inspectAt(mx, my, true); return; }
     if ((phase === "build" || phase === "place") && !(phase === "place" && placeHit(mx, my))) { const c = towerAt(mx, my); if (c) { sellAsk = c.spot; S.tick(); return; } }
     if (phase !== "title" && my > 46 && my < 456 && !(phase === "place" && placeHit(mx, my))) { const inf = inspectAt(mx, my); if (inf) { info = inf; S.tick(); return; } }
-    if (shopOn() && recipeAt(mx, my)) { const id = recipeAt(mx, my); if (recipeOpen(id)) { recipe = id; S.tick(); } return; }
+    if (shopOn() && recipeAt(mx, my)) { const id = recipeAt(mx, my); if (recipeOpen(id)) setRecipe(id); return; }
     if (phase === "build" && mx > 830 && my > 492) endBuild(true);
     if (phase === "place") placeClick(mx, my);
     if (phase === "defend" && my > 496 && mx > SPX) { SPEEDS.forEach((n, i) => { if (mx > SPX + i * 60 && mx < SPX + i * 60 + 54) setSpeed(n); }); return; }
@@ -576,7 +596,7 @@
     }
     if (k === "dry") return dryRack();
     if (k === "assembly") {
-      if (!c) return;
+      if (!c) { checkAssembly(); return; } // empty hands: build from the boards waiting there (after a switch)
       if (c.ruined) return say(k, "Ruined. Scrap it", "#ff8a7a");
       pile.push(c); player.carry = null; S.drop();
       const ev = c.evaluate(), p = stPos(k, 60);
@@ -785,6 +805,17 @@
     return -1;
   }
 
+  // Switching what to build: boards already on the table stay there for the new choice.
+  // A job already being put together finishes as what it was started as.
+  function setRecipe(id) {
+    if (guest) { SD.Coop.send("in", { recipe: id }); return; }
+    if (id === recipe) return;
+    recipe = id; S.tick();
+    const need = SD.RECIPES[id].boards, p = stPos("assembly", 70);
+    if (assembling) FX.float("Next: " + SD.RECIPES[id].short + " (this one finishes first)", p[0], p[1] - 10, "#fff", 14);
+    else if (pile.length >= need) FX.float("Enough boards. Touch to build", p[0], p[1] - 10, "#ffd166", 15);
+    else if (pile.length) FX.float("Boards stay. " + pile.length + " of " + need, p[0], p[1] - 10, "#fff", 14);
+  }
   function checkAssembly() {
     const need = SD.RECIPES[recipe].boards;
     if (assembling || pile.length < need) return;
@@ -1247,7 +1278,7 @@
       }
       if (k.target && raiders.includes(k.target) && active(k.target)) hitEnemy(k.target, k.dmg);
       else FX.float("Miss", p[0], p[1] - 10, "#fff", 14);
-      if (k.splash) for (const r of raiders) if (r !== k.target && active(r) && Math.hypot(r.x - k.tx, r.y - k.ty) < 0.9) hitEnemy(r, k.dmg / 2);
+      if (k.splash) for (const r of raiders) if (r !== k.target && active(r) && Math.hypot(r.x - k.tx, r.y - k.ty) < 0.8) hitEnemy(r, Math.min(k.dmg, CAT_DMG) / 2);
       // level 3 catapult: the rock leaves a crater that slows enemies for a while
       if (k.crater && k.tx > 10.8) craters.push({ x: k.tx, y: k.ty, t: 7 });
       // level 3 ballista: the bolt goes on through to the next enemy behind
@@ -1257,6 +1288,7 @@
     if (!spawnQ.length && !raiders.some(active) && !rocks.length) endRound(false);
   }
   // Catapults lob rocks (a little splash); ballistas shoot fast, straight bolts and go for the big threats
+  const CAT_DMG = 0.47; // raider hp 0.6: 2 hits at every catapult level (Level 1 only just), big raiders 3 to 4
   function updateTowers(dt) {
     const pri = { siege: 5, ram: 4, ecat: 3, ladder: 2, big: 1, raider: 0 };
     for (const c of cats) {
@@ -1269,7 +1301,8 @@
       if (!inRange.length) continue;
       const tgt = bal ? inRange.sort((a, b) => (pri[b.type] - pri[a.type]) || (a.x - b.x))[0]
         : inRange.sort((a, b) => (b.state === "climb") - (a.state === "climb") || a.x - b.x)[0];
-      const miss = Math.random() < (100 - c.q) / (bal ? 200 : 150);
+      // catapults: slow, lobbed rocks that miss more often and take 2 or 3 hits to stop a raider (more for big ones)
+      const miss = Math.random() < (bal ? (100 - c.q) / 200 : 0.08 + (100 - c.q) / 150);
       c.ang = Math.atan2((tgt.y - cy) * 16 + (tgt.x - cx) * 16, (tgt.x - cx) * 32 - (tgt.y - cy) * 32);
       if (bal) {
         c.t = 1.3 * (2 - c.q / 100) * rate; c.pull = 1;
@@ -1277,7 +1310,9 @@
         S.pick();
       } else {
         c.t = 2.6 * (2 - c.q / 100) * rate; c.arm = 1;
-        rocks.push({ fx: cx, fy: cy, tx: tgt.x + (miss ? 1.2 : 0), ty: tgt.y + (miss ? 0.6 : 0), t: 0, dur: 0.8, target: miss ? null : tgt, dmg: 1.5 * hit, splash: true, crater: lv >= 3 });
+        // a rock crushes rams, siege towers and catapults (slow wooden targets) twice as hard
+        const heavy = ["ram", "siege", "ecat"].includes(tgt.type);
+        rocks.push({ fx: cx, fy: cy, tx: tgt.x + (miss ? 1.2 : 0), ty: tgt.y + (miss ? 0.6 : 0), t: 0, dur: 0.8, target: miss ? null : tgt, dmg: CAT_DMG * hit * (heavy ? 2 : 1), splash: true, crater: lv >= 3 });
         S.thud();
       }
     }
@@ -1430,7 +1465,15 @@
     cats.forEach(c => { const T = TOWERS[c.spot]; items.push({ key: T.x + T.y + 1.8, draw: () => drawCat(c) }); });
     decoys.forEach(d => items.push({ key: 13.6 + d.slot * 2 + 1, draw: () => drawDecoy(d) }));
     players.forEach(pl => items.push({ key: pl.x + pl.y, draw: () => drawPlayer(pl) }));
-    raiders.forEach(r => items.push({ key: r.x + r.y, draw: () => {
+    raiders.forEach(r => items.push({ key: r.x + r.y, draw: () => { drawRaider(r); hpBar(r); } }));
+    function hpBar(r) {
+      // a hit enemy shows what is left of it, so it is clear it takes more than one rock
+      const max = SG.ENEMY[r.type].hp; if (!active(r) || r.hp >= max) return;
+      const p = I.toScreen(r.x, r.y, 0), w = 30, f = Math.max(0, r.hp / max);
+      ctx.fillStyle = "rgba(40,26,14,.8)"; ctx.fillRect(p[0] - w / 2 - 2, p[1] + 7, w + 4, 7);
+      ctx.fillStyle = f > 0.5 ? "#9be89b" : f > 0.25 ? "#ffd166" : "#ff6b5b"; ctx.fillRect(p[0] - w / 2, p[1] + 9, w * f, 3);
+    }
+    function drawRaider(r) {
       const p = I.toScreen(r.x, r.y, 0), wet = SG.slowAt(cfg.scen, r.x) < 1;
       if (!wet) return SG.drawEnemy(ctx, p[0], p[1], r, clock);
       // wading: drawn a little lower with the water over their legs and rings around them, so it reads as slow going
@@ -1440,7 +1483,7 @@
       ctx.strokeStyle = "rgba(225,245,255,.9)"; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.ellipse(p[0], p[1] - 1, 15 * k, 6 * k, 0, 0, 7); ctx.stroke();
       ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.ellipse(p[0], p[1], 23 * k, 9 * k, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
-    } }));
+    }
     drawCraters();
     items.sort((a, b) => a.key - b.key).forEach(it => it.draw());
     for (const k of rocks) {
@@ -1580,7 +1623,7 @@
     }
     if (shopOn()) {
       const n = SD.RECIPES[recipe].boards, p = stPos("assembly", 64);
-      label(SD.RECIPES[recipe].short + " " + pile.length + "/" + n, p[0] + 44, p[1] + 26, "#fff");
+      label(SD.RECIPES[recipe].short + " " + Math.min(pile.length, n) + "/" + n + (pile.length > n ? " +" + (pile.length - n) : ""), p[0] + 44, p[1] + 26, "#fff");
       const wait = yard.concat(kept); // ready and kept defenses stand by the assembly table
       if (wait.length) { const q = I.toScreen(ST.assembly.x + 3.1, ST.assembly.y + 2.2, 0); wait.slice(0, 8).forEach((d, i) => { ctx.fillStyle = A.SPEC[d.species]; ctx.fillRect(q[0] - 30 + i * 9, q[1] - 26 - (i % 2) * 4, 7, 24); }); label((yard.length ? "Ready: " + yard.length : "") + (yard.length && kept.length ? ", " : "") + (kept.length ? "Kept: " + kept.length : ""), q[0], q[1] + 14, "#fff"); }
       if (G.has("dc") || G.has("cyclone")) {
@@ -1698,7 +1741,7 @@
     const id = hover && recipeAt(hover.x, hover.y);
     if (id) {
       const R = SD.RECIPES[id], x = RX + ids.indexOf(id) * RW + (RW - 4) / 2, lock = !recipeOpen(id);
-      const t1 = R.name, t2 = lock ? (R.round > G.level ? "Opens at Level " + R.round : "Needs a tool from the store") : recipeWords(R);
+      const t1 = R.name, t2 = lock ? (R.round > G.level ? "Opens at Level " + R.round : needWords(R)) : recipeWords(R);
       ctx.font = "800 11px Nunito"; const w = Math.max(ctx.measureText(t2).width, 90) + 18, bx = Math.min(W - w - 6, x - w / 2);
       ctx.fillStyle = "rgba(40,26,14,.92)"; A.rr(ctx, bx, 46, w, 38, 8);
       ctx.textAlign = "center"; label(t1, bx + w / 2, 63, "#ffd166", 14); ctx.font = "800 11px Nunito"; ctx.fillStyle = "#fff"; ctx.fillText(t2, bx + w / 2, 78);
@@ -2087,7 +2130,7 @@
     if (shopOn()) {
       if (m.bump && stations[m.bump] && p2) { stations[m.bump].cd = 0; as(p2, () => bump(m.bump)); }
       if (m.pick != null && layoutGame) pickLayout(m.pick);
-      if (m.recipe && SD.RECIPES[m.recipe] && recipeOpen(m.recipe)) { recipe = m.recipe; S.tick(); }
+      if (m.recipe && SD.RECIPES[m.recipe] && recipeOpen(m.recipe)) setRecipe(m.recipe);
       if (m.raid && phase === "build") endBuild(true);
     }
     if (phase === "place" && m.raid) raidNow();

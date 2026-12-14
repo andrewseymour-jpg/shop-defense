@@ -8,20 +8,111 @@
     box(c, P, 0, 0, h - 6, w, d, 6, col || WOOD);
   }
   function plank(c, P, x, y, z, w, d, col) { box(c, P, x, y, z, w, d, 4, col); }
+  // ---- drawing kit (shared with art-siege.js through SD.Art.kit) ----
+  const OL0 = I.OL;
+  function stroke(c, pts, col, w) {
+    c.lineCap = "round"; c.lineJoin = "round";
+    c.strokeStyle = OL0; c.lineWidth = w + 3; c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => c.lineTo(p[0], p[1])); c.stroke();
+    c.strokeStyle = col; c.lineWidth = w; c.stroke();
+  }
+  // A side-view picture standing upright: u runs along the x axis (px), v up (px)
+  const up = (P, x0, y0, z0, k, vk) => (u, v) => P(x0 + u / (k || 36), y0, z0 + v * (vk || 1));
+  // The same, standing across the other way: u runs along the y axis
+  const upY = (P, x0, y0, z0, k) => (u, v) => P(x0, y0 + u / (k || 36), z0 + v);
+  function shape(c, pts, fill, lw) {
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => c.lineTo(p[0], p[1])); c.closePath();
+    c.fillStyle = fill; c.fill(); c.strokeStyle = OL0; c.lineWidth = lw || 2; c.lineJoin = "round"; c.stroke();
+  }
+  function smooth(pts, n) {
+    for (let k = 0; k < (n || 3); k++) {
+      const o = [pts[0]];
+      for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
+      o.push(pts[pts.length - 1]); pts = o;
+    }
+    return pts;
+  }
+  // a circle drawn in a picture (Q from up / upY): centre u, v, radius r (px)
+  const ring = (Q, u, v, r, n) => Array.from({ length: n || 28 }, (_, i) => { const a = i / (n || 28) * Math.PI * 2; return Q(u + Math.cos(a) * r, v + Math.sin(a) * r); });
+  // a flat circle lying on a level surface (tiles)
+  const flat = (P, x, y, z, r, n) => Array.from({ length: n || 28 }, (_, i) => { const a = i / (n || 28) * Math.PI * 2; return P(x + Math.cos(a) * r, y + Math.sin(a) * r, z); });
+  // an upright cylinder: base point (tiles), radius and height (px)
+  function cyl(c, P, x, y, z, r, h, col, top) {
+    const b0 = P(x, y, z), t0 = P(x, y, z + h);
+    c.strokeStyle = OL0; c.lineWidth = 2.2;
+    c.beginPath(); c.moveTo(b0[0] - r, b0[1]); c.lineTo(t0[0] - r, t0[1]); c.ellipse(t0[0], t0[1], r, r / 2, 0, Math.PI, 0, false); c.lineTo(b0[0] + r, b0[1]); c.ellipse(b0[0], b0[1], r, r / 2, 0, 0, Math.PI, false); c.closePath();
+    const gr = c.createLinearGradient(b0[0] - r, 0, b0[0] + r, 0); gr.addColorStop(0, I.shade(col, 0.15)); gr.addColorStop(0.45, col); gr.addColorStop(1, I.shade(col, -0.3));
+    c.fillStyle = gr; c.fill(); c.stroke();
+    c.fillStyle = top || I.shade(col, 0.12); c.beginPath(); c.ellipse(t0[0], t0[1], r, r / 2, 0, 0, 7); c.fill(); c.stroke();
+    return t0;
+  }
+  // a saw blade with teeth in a picture: centre, radius, how much shows (from a0 to a1)
+  function blade(c, Q, u, v, r, a0, a1) {
+    const pts = [Q(u, v)], n = 30;
+    for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, rr = i % 2 ? r : r - 2.5; pts.push(Q(u + Math.cos(a) * rr, v + Math.sin(a) * rr)); }
+    shape(c, pts, "#e4e9ec", 1.4);
+    const hub = ring(Q, u, v, r * 0.35, 16); c.strokeStyle = "#aeb8bd"; c.lineWidth = 1; c.beginPath(); hub.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.stroke();
+  }
+
+  // Hand plane, side view: steel sole and body, wooden tote at the back, a round knob at the front, the iron and lever cap
   function handPlane(c, P, x, y, z) {
-    box(c, P, x, y, z, 0.55, 0.22, 6, "#c0392b");
-    box(c, P, x + 0.12, y + 0.04, z + 6, 0.25, 0.14, 6, "#8a5a2b");
+    const Q = up(P, x, y + 0.15, z, 40);
+    shape(c, [Q(0, 0), Q(44, 0), Q(44, 3), Q(0, 3)], "#9aa7ad");                       // sole
+    shape(c, [Q(2, 3), Q(42, 3), Q(40, 10), Q(4, 10)], "#2f3e4c");                       // body
+    shape(c, [Q(16, 9), Q(26, 9), Q(20, 22), Q(14, 21)], "#c9d1d5");                     // iron and lever cap
+    shape(c, smooth([Q(30, 9), Q(40, 9), Q(42, 22), Q(36, 26), Q(32, 22), Q(34, 14)], 2), "#c07a3a"); // tote
+    shape(c, smooth([Q(5, 9), Q(11, 9), Q(12, 15), Q(8, 18), Q(4, 15)], 2), "#c07a3a");                // knob
+    stroke(c, [Q(20, 13), Q(22, 13)], "#c9a227", 2);                                     // brass depth wheel
+  }
+  // Hand saw, side view: a tapered blade with teeth, a closed wooden handle at the heel
+  // Hand saw, side view: a tapered blade with teeth, a closed wooden handle at the heel
+  function saw(c, P, x, y, z, handle) {
+    const Q = up(P, x - 0.6, y, z - 6, 40);
+    shape(c, [Q(0, 0), Q(46, 0), Q(46, 15), Q(0, 6)], "#dfe5e8", 1.8);                  // blade
+    c.fillStyle = OL0; for (let u = 1; u < 46; u += 3) { const a = Q(u, 0), b = Q(u + 1.5, -2); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.lineTo(...Q(u + 3, 0)); c.fill(); }
+    stroke(c, [Q(4, 7), Q(40, 12)], "#f4f7f8", 1);                                       // shine
+    shape(c, smooth([Q(44, 2), Q(60, 2), Q(64, 10), Q(60, 22), Q(48, 20), Q(44, 15)], 2), handle || "#c07a3a");
+    shape(c, smooth([Q(50, 8), Q(58, 8), Q(57, 16), Q(51, 15)], 1), "#6b4a2f", 1.4);     // hand hole
+    for (const [u, v] of [[47, 6], [47, 13]]) { const p = Q(u, v); c.fillStyle = "#c9a227"; c.beginPath(); c.arc(p[0], p[1], 1.6, 0, 7); c.fill(); }
+  }
+  // Circular saw, side view: shoe, blade under a guard, motor, loop handle on top
+  function circSaw(c, Q) {
+    const Y = "#f2b632";
+    shape(c, [Q(-2, 0), Q(50, 0), Q(50, 3), Q(-2, 3)], "#b9c3c8");                       // shoe
+    blade(c, Q, 18, 8, 13, 0.1, Math.PI - 0.1);                                           // blade below
+    shape(c, smooth([Q(2, 6), Q(4, 20), Q(18, 26), Q(32, 20), Q(34, 6)], 2), "#c9d1d5"); // upper guard
+    shape(c, smooth([Q(30, 4), Q(48, 4), Q(52, 12), Q(48, 20), Q(32, 20)], 2), Y);      // motor
+    for (let u = 36; u <= 46; u += 4) stroke(c, [Q(u, 8), Q(u, 16)], "#a8781e", 1.3);    // vents
+    stroke(c, smooth([Q(14, 24), Q(16, 34), Q(36, 34), Q(40, 22)], 2), "#333", 5);       // handle
+    stroke(c, [Q(28, 27), Q(30, 32)], "#d9483b", 2.5);                                    // trigger
+    stroke(c, [Q(40, 30), Q(52, 32), Q(62, 26)], "#333", 2);                              // cord
+  }
+  // Cordless drill standing on its battery: handle up, the barrel across the top, chuck and bit at the front
+  function cordless(c, Q) {
+    const Y = "#f2b632";
+    shape(c, [Q(-2, 0), Q(22, 0), Q(22, 8), Q(-2, 8)], "#333");                           // battery
+    shape(c, [Q(4, 8), Q(16, 8), Q(18, 26), Q(8, 26)], Y);                                // handle
+    stroke(c, [Q(4, 14), Q(5, 22)], "#333", 3);                                            // grip
+    shape(c, smooth([Q(-4, 24), Q(26, 24), Q(30, 30), Q(26, 38), Q(-4, 38)], 1), Y);     // barrel
+    for (let u = 16; u <= 24; u += 4) stroke(c, [Q(u, 28), Q(u, 34)], "#a8781e", 1.2);
+    stroke(c, [Q(2, 22), Q(4, 26)], "#d9483b", 2.5);                                      // trigger
+    shape(c, [Q(-14, 26), Q(-4, 26), Q(-4, 36), Q(-14, 36)], "#3b3b3b");                  // chuck
+    stroke(c, [Q(-14, 31), Q(-30, 31)], "#c9d1d5", 2);                                    // bit
+  }
+  // Plunge router, side view: base plate, clear sub-base, motor, two knobs
+  function handRouter(c, Q) {
+    const G = "#2b8a4a";
+    shape(c, [Q(-4, 0), Q(40, 0), Q(40, 4), Q(-4, 4)], "#333");
+    shape(c, [Q(0, 4), Q(36, 4), Q(36, 8), Q(0, 8)], "rgba(200,230,245,.85)");
+    stroke(c, [Q(6, 8), Q(6, 24)], "#c9d1d5", 2); stroke(c, [Q(30, 8), Q(30, 24)], "#c9d1d5", 2); // plunge posts
+    shape(c, smooth([Q(9, 8), Q(27, 8), Q(28, 34), Q(24, 40), Q(12, 40), Q(8, 34)], 1), G);
+    shape(c, [Q(11, 34), Q(25, 34), Q(23, 40), Q(13, 40)], "#1f6a38");
+    for (const u of [-6, 42]) { const k = ring(Q, u, 20, 5, 14); shape(c, k, "#333"); }
+    stroke(c, [Q(0, 20), Q(8, 20)], "#333", 3); stroke(c, [Q(28, 20), Q(36, 20)], "#333", 3);
   }
 
   function horse(c, P, x) {
     box(c, P, x, 0.4, 0, 0.12, 0.12, 26, DARK); box(c, P, x, 1.5, 0, 0.12, 0.12, 26, DARK);
     box(c, P, x - 0.05, 0.35, 26, 0.22, 1.3, 4, WOOD);
-  }
-  function saw(c, P, x, y, z, handle) {
-    const a = P(x - 0.5, y, z), b = P(x + 0.3, y, z), d = P(x + 0.3, y, z + 14);
-    c.fillStyle = "#d8dde0"; c.strokeStyle = OL; c.lineWidth = 2.2;
-    c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.lineTo(d[0], d[1]); c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = handle; c.beginPath(); c.roundRect(d[0] - 2, d[1] - 4, 16, 14, 4); c.fill(); c.stroke();
   }
 
   const STATIONS = {
@@ -33,9 +124,14 @@
         box(c, P, 0.15 + k * 0.28, 0.2, 9 + s * 22, 0.24, 2.6, 6, "#8f7a5c");
       }
     }),
-    scrap: () => I.sprite("scrap", 1, 1, 40, (c, P) => {
-      box(c, P, 0.1, 0.1, 0, 0.8, 0.8, 26, "#4f6d7a");
-      box(c, P, 0.3, 0.25, 26, 0.12, 0.5, 12, "#9a7b55"); box(c, P, 0.55, 0.4, 26, 0.12, 0.35, 8, "#b38f62");
+    scrap: () => I.sprite("scrap2", 1, 1, 56, (c, P) => {
+      // a slatted wooden crate full of offcuts sticking up at angles
+      box(c, P, 0.12, 0.12, 0, 0.76, 0.76, 4, "#4a3322");
+      box(c, P, 0.12, 0.12, 4, 0.76, 0.76, 22, "#9a6a3a", { top: "#3a2818" });
+      const pieces = [[0.3, 0.25, -6, "#c9a26a"], [0.55, 0.3, 8, "#b38f62"], [0.45, 0.5, 2, "#d8b27a"], [0.28, 0.55, -9, "#9a7b55"], [0.62, 0.55, 6, "#c08a50"]];
+      for (const [x, y, dx, col] of pieces) { const a = P(x, y, 26), b = P(x, y, 48); stroke(c, [a, [b[0] + dx, b[1]]], col, 5); }
+      for (const z of [8, 17]) { box(c, P, 0.1, 0.86, z, 0.8, 0.04, 4, "#b98a55", { edge: false }); box(c, P, 0.86, 0.1, z, 0.04, 0.8, 4, "#a07445", { edge: false }); }
+      for (const [x, y] of [[0.1, 0.86], [0.86, 0.86], [0.86, 0.1]]) box(c, P, x, y, 0, 0.06, 0.06, 27, "#6b4a2f");
     }),
     glasses: () => I.sprite("glasses", 1, 1, 60, (c, P) => {
       box(c, P, 0.1, 0.1, 0, 0.8, 0.8, 46, "#e0b13a");
@@ -44,23 +140,50 @@
       c.beginPath(); c.ellipse(x1 - 9, y1, 6, 5, 0, 0, 7); c.stroke();
       c.beginPath(); c.ellipse(x1 + 5, y1 - 3, 6, 5, 0, 0, 7); c.stroke();
     }),
-    jointer: (v) => I.sprite("jointer" + v, 2, 1, 70, (c, P) => {
-      if (v === "hand") { bench(c, P, 2, 1, 34); handPlane(c, P, 0.7, 0.4, 34); return; }
-      const L = v === "j8" ? 2 : 1.8;
-      box(c, P, 0.3, 0.2, 0, 1.3, 0.6, 26, sh(IRON, -0.2));
-      box(c, P, 0, 0.15, 26, L * 0.48, 0.7, 8, IRON); box(c, P, L * 0.52, 0.15, 26, L * 0.48, 0.7, 8, IRON);
-      box(c, P, 0, 0.05, 34, L, 0.1, 14, STEEL);
-      box(c, P, L * 0.47, 0.3, 30, 0.1, 0.4, 6, "#e7e7e7");
-      if (v === "j8") box(c, P, 1.2, 0.85, 8, 0.4, 0.15, 12, "#d9483b");
+    jointer: (v) => I.sprite("jointer2" + v, 2, 1, 70, (c, P) => {
+      if (v === "hand") { bench(c, P, 2, 1, 34); box(c, P, 0.2, 0.3, 34, 1.6, 0.35, 4, "#c9a26a"); handPlane(c, P, 0.55, 0.45, 38); return; }
+      const L = v === "j8" ? 2 : 1.8, G = "#4f7a6c", GD = sh(G, -0.25), cut = L * 0.47;
+      box(c, P, 0.35, 0.22, 0, L - 0.7, 0.56, 22, GD);                                    // base cabinet
+      box(c, P, 0.5, 0.77, 6, 0.4, 0.02, 12, sh(GD, -0.2), { edge: false });             // chip door
+      box(c, P, 0.35, 0.18, 22, L - 0.7, 0.64, 3, sh(G, -0.1));
+      box(c, P, 0.0, 0.15, 23, cut, 0.7, 6, G, { top: "#c2ccd1" });                       // infeed table (a little lower)
+      box(c, P, cut + L * 0.06, 0.15, 25, L - cut - L * 0.06, 0.7, 6, G, { top: "#cfd8dc" }); // outfeed table
+      box(c, P, cut, 0.2, 24, L * 0.06, 0.6, 4, "#222");                                 // cutterhead gap
+      // fence along the back, on a carriage, with a tilt knob
+      box(c, P, L * 0.3, 0.02, 26, 0.5, 0.12, 6, GD);
+      box(c, P, L * 0.12, 0.12, 31, L * 0.76, 0.06, 15, "#c9d1d5");
+      { const k = P(L * 0.55, 0.02, 34); c.fillStyle = "#222"; c.beginPath(); c.arc(k[0], k[1], 3.5, 0, 7); c.fill(); }
+      // pork chop guard over the cutter
+      shape(c, smooth([P(cut + L * 0.03, 0.85, 31), P(cut - 0.25, 0.8, 31), P(cut - 0.35, 0.5, 31), P(cut - 0.2, 0.22, 31), P(cut + L * 0.03, 0.2, 31)], 2), "#f2b632");
+      // hand wheel and switch on the front of the base
+      const W = up(P, 0.55, 0.78, 12, 36);
+      shape(c, ring(W, 0, 0, 5.5, 16), "#c9d1d5", 1.8); stroke(c, [W(0, 0), W(6, 5)], "#333", 1.5);
+      box(c, P, L - 0.6, 0.78, 12, 0.22, 0.06, 9, "#333");
+      { const g = P(L - 0.52, 0.84, 18), r = P(L - 0.44, 0.84, 15); c.fillStyle = "#3ab54a"; c.beginPath(); c.arc(g[0], g[1], 1.8, 0, 7); c.fill(); c.fillStyle = "#d9483b"; c.beginPath(); c.arc(r[0], r[1], 2.2, 0, 7); c.fill(); }
+      if (v === "j8") box(c, P, 1.15, 0.78, 2, 0.35, 0.06, 4, "#d9483b");                // bigger machine: red base stripe
     }),
     planer: (v) => I.sprite("planer" + v, 2, 1, 80, (c, P) => {
-      if (v === "hand") { bench(c, P, 2, 1, 34); handPlane(c, P, 0.6, 0.4, 34); handPlane(c, P, 1.2, 0.35, 34); return; }
+      if (v === "hand") { bench(c, P, 2, 1, 34); box(c, P, 0.2, 0.3, 34, 1.6, 0.4, 4, "#c9a26a"); handPlane(c, P, 0.2, 0.5, 38); handPlane(c, P, 1.05, 0.45, 38); return; }
       const helical = v.includes("H"), q = v.includes("Q"), t = v.replace(/[HQ]/g, "");
       if (t === "bench") {
-        bench(c, P, 2, 1, 28, "#7b5a3a");
-        box(c, P, 0.5, 0.15, 28, 1.0, 0.7, 26, "#3c8dd6");
-        box(c, P, 0.45, 0.1, 54, 1.1, 0.8, 6, sh("#3c8dd6", -0.2));
-        if (helical) box(c, P, 1.45, 0.35, 34, 0.1, 0.3, 10, "#f2b632");
+        // a benchtop ("lunchbox") planer: fold-out tables, four posts, the head with a crank on top and a dust port
+        const BL = "#3c8dd6", DK = "#2f6fa8";
+        bench(c, P, 2, 1, 26, "#7b5a3a");
+        box(c, P, 0.08, 0.25, 26, 0.45, 0.5, 3, STEEL); box(c, P, 1.47, 0.25, 26, 0.45, 0.5, 3, STEEL);  // in and out tables
+        box(c, P, 0.5, 0.15, 26, 1.0, 0.7, 9, "#55606a");                                // base
+        box(c, P, 0.45, 0.2, 35, 1.1, 0.6, 3, "#c9d1d5");                                // bed
+        for (const [x, y] of [[0.52, 0.17], [1.42, 0.17], [0.52, 0.77], [1.42, 0.77]]) box(c, P, x, y, 38, 0.07, 0.07, 9, "#c9d3d8");
+        box(c, P, 0.45, 0.12, 47, 1.1, 0.76, 13, BL);                                    // head
+        box(c, P, 0.5, 0.16, 60, 1.0, 0.68, 3, sh(BL, 0.12));
+        box(c, P, 0.7, 0.86, 50, 0.6, 0.02, 4, "#f2b632", { edge: false });              // depth scale
+        for (let i = 0; i <= 6; i++) box(c, P, 0.72 + i * 0.09, 0.88, 51, 0.01, 0.01, i % 2 ? 2 : 3, OL, { edge: false });
+        for (const x of [0.38, 1.55]) box(c, P, x, 0.35, 50, 0.07, 0.3, 4, "#333");     // carry handles
+        box(c, P, 1.2, 0.86, 48, 0.16, 0.04, 8, "#333"); { const r = P(1.27, 0.9, 54); c.fillStyle = "#d9483b"; c.beginPath(); c.arc(r[0], r[1], 2.3, 0, 7); c.fill(); }
+        cyl(c, P, 1.15, 0.35, 63, 7, 6, "#8a949a", "#2a2f33");                           // dust port
+        // crank handle on top
+        const h0 = P(0.75, 0.5, 63), h1 = P(0.75, 0.5, 70), h2 = P(0.98, 0.5, 70), h3 = P(0.98, 0.5, 77);
+        stroke(c, [h0, h1, h2], "#c9d1d5", 2.5); stroke(c, [h2, h3], "#d9483b", 4);
+        if (helical) box(c, P, 1.55, 0.35, 49, 0.06, 0.3, 8, "#f2b632");
       } else {
         // floor planer: cast stand, bed with roller wings, open throat between posts, head with hand wheel, motor and dust hood
         const BL = "#3c8dd6", DK = "#2f6fa8";
@@ -95,54 +218,86 @@
       }
       if (q) { box(c, P, -0.45, 0.2, 0, 0.1, 0.1, 30, DARK); box(c, P, -0.45, 0.7, 0, 0.1, 0.1, 30, DARK); box(c, P, -0.5, 0.15, 30, 0.55, 0.7, 4, STEEL); }
     }),
-    tablesaw: (v) => I.sprite("tablesaw" + v, 2, 2, 70, (c, P) => {
-      box(c, P, 0.3, 0.3, 0, 1.4, 1.4, 28, "#55606a");
-      box(c, P, 0, 0, 28, 2, 2, 6, STEEL);
-      box(c, P, 0.95, 0.4, 34, 0.08, 0.6, 9, "#d9d9d9");
-      box(c, P, 0.2, 0, 34, 0.1, 2, 8, "#e0b13a");
-      if (v.includes("g")) box(c, P, 0.85, 0.3, 43, 0.3, 0.8, 4, "rgba(220,240,255,.6)", { edge: false });
-      if (v.includes("f")) { box(c, P, 0.45, 0.9, 34, 0.12, 0.12, 22, "#666"); box(c, P, 0.45, 0.55, 50, 0.7, 0.8, 12, "#e07b22"); }
-      // push stick on its hook
-      box(c, P, 1.9, 1.6, 12, 0.08, 0.35, 12, "#f2c400");
+    tablesaw: (v) => I.sprite("tablesaw2" + v, 2, 2, 80, (c, P) => {
+      // cabinet saw: base with a dust port, steel top with mitre slots, blade through a red insert, rip fence on its rail
+      const B = "#55606a";
+      box(c, P, 0.3, 0.3, 0, 1.4, 1.4, 26, B);
+      box(c, P, 0.6, 1.7, 3, 0.5, 0.02, 8, "#2a2f33", { edge: false });                 // dust port
+      box(c, P, 0.25, 0.25, 26, 1.5, 1.5, 2, sh(B, -0.2));
+      box(c, P, 0, 0, 28, 2, 2, 5, STEEL, { top: "#c6ced2" });
+      for (const x of [0.55, 1.45]) box(c, P, x, 0, 33, 0.06, 2, 0.5, "#6d777c", { edge: false });  // mitre slots
+      shape(c, [P(0.9, 0.6, 33.2), P(1.1, 0.6, 33.2), P(1.1, 1.3, 33.2), P(0.9, 1.3, 33.2)], "#d9483b", 1.4); // throat insert
+      box(c, P, 0.985, 0.66, 33, 0.03, 0.58, 1, "#222", { edge: false });                // slot
+      // the blade drawn in the y-z plane shows its top above the table
+      { const Q = (u, v) => P(1.0, 0.95 + u / 36, 33 + v); const pts = [Q(-17, 0)]; for (let i = 0; i <= 28; i++) { const a = Math.PI * i / 28, r = i % 2 ? 18 : 16; pts.push(Q(-Math.cos(a) * r, Math.sin(a) * r - 8)); } pts.push(Q(17, 0)); shape(c, pts, "#e4e9ec", 1.4); }
+      box(c, P, 0, 1.95, 24, 2, 0.08, 6, "#c9d1d5");                                    // fence rail (front)
+      box(c, P, 0.2, 0.02, 33, 0.12, 1.96, 9, "#e0b13a", { top: "#2a2a2a" });           // rip fence
+      box(c, P, 0.15, 1.9, 27, 0.22, 0.14, 15, "#e0b13a");                              // fence head on the rail
+      box(c, P, 1.4, 1.2, 33, 0.14, 0.5, 5, "#9aa7ad"); { const k = P(1.47, 1.6, 40); c.fillStyle = "#d9483b"; c.beginPath(); c.arc(k[0], k[1], 3, 0, 7); c.fill(); c.strokeStyle = OL; c.lineWidth = 1.4; c.stroke(); } // mitre gauge
+      // height crank on the front and the switch under the rail
+      { const W = up(P, 0.95, 1.7, 14, 36); shape(c, ring(W, 0, 0, 5.5, 16), "#c9d1d5", 1.8); stroke(c, [W(0, 0), W(6, 6)], "#333", 1.5); }
+      box(c, P, 1.45, 1.92, 16, 0.26, 0.1, 8, "#333"); { const g = P(1.53, 2.02, 21), r = P(1.63, 2.02, 19); c.fillStyle = "#3ab54a"; c.beginPath(); c.arc(g[0], g[1], 1.8, 0, 7); c.fill(); c.fillStyle = "#d9483b"; c.beginPath(); c.arc(r[0], r[1], 2.4, 0, 7); c.fill(); }
+      if (v.includes("g")) { box(c, P, 0.97, 1.05, 33, 0.06, 0.35, 12, "#d9483b"); c.globalAlpha = 0.6; box(c, P, 0.9, 0.6, 45, 0.2, 0.7, 7, "#cfe6f5"); c.globalAlpha = 1; }
+      if (v.includes("f")) { box(c, P, 0.45, 1.45, 33, 0.1, 0.1, 24, "#666"); box(c, P, 0.45, 0.95, 57, 0.1, 0.6, 4, "#666"); box(c, P, 0.35, 0.7, 41, 0.5, 0.6, 14, "#e07b22"); for (const y of [0.78, 1.0, 1.22]) { const w = P(0.6, y, 40); c.fillStyle = "#222"; c.beginPath(); c.ellipse(w[0], w[1], 4, 2.5, 0, 0, 7); c.fill(); } }
+      box(c, P, 1.9, 1.6, 12, 0.08, 0.35, 12, "#f2c400");                               // push stick on its hook
     }),
     rip: (v) => {
       if (v.startsWith("tablesaw")) return STATIONS.tablesaw(v.slice(8));
-      return I.sprite("rip" + v, 2, 2, 60, (c, P) => {
+      return I.sprite("rip2" + v, 2, 2, 70, (c, P) => {
         horse(c, P, 0.3); horse(c, P, 1.5);
         box(c, P, 0.15, 0.7, 30, 1.7, 0.6, 4, "#c9a26a");
-        if (v === "circ") {
-          box(c, P, 0.15, 0.62, 34, 1.7, 0.1, 3, "#c0c0c0");
-          box(c, P, 0.8, 0.8, 34, 0.45, 0.35, 10, "#f2b632"); box(c, P, 0.85, 0.85, 44, 0.3, 0.12, 5, "#333");
-        } else saw(c, P, 1.0, 1.0, 40, "#c9a26a");
+        box(c, P, 0.6, 0.7, 34, 0.9, 0.02, 0.5, "#333", { edge: false });               // pencil line
+        if (v === "circ") circSaw(c, up(P, 0.55, 1.1, 34, 36));
+        else saw(c, P, 1.0, 1.05, 40, "#c07a3a");
       });
     },
     cross: (v) => {
       if (v.startsWith("mitre")) return STATIONS.mitre(v.slice(5));
-      return I.sprite("cross" + v, 2, 1, 60, (c, P) => {
+      return I.sprite("cross2" + v, 2, 1, 70, (c, P) => {
         bench(c, P, 2, 1, 30, "#7b5a3a");
-        box(c, P, 0.2, 0.35, 30, 1.6, 0.3, 4, "#c9a26a");
-        if (v === "circ") { box(c, P, 1.2, 0.3, 34, 0.45, 0.35, 10, "#f2b632"); box(c, P, 1.25, 0.35, 44, 0.3, 0.12, 5, "#333"); }
-        else saw(c, P, 1.1, 0.5, 40, "#8a5a2b");
-        box(c, P, 0.3, 0.1, 30, 0.35, 0.1, 6, "#c0c0c0");
+        box(c, P, 0.2, 0.3, 30, 1.6, 0.35, 4, "#c9a26a");
+        box(c, P, 0.3, 0.12, 30, 0.35, 0.1, 6, "#c0c0c0");                              // bench stop
+        if (v === "circ") circSaw(c, up(P, 0.75, 0.75, 34, 36));
+        else if (v === "backsaw") { const Q = up(P, 0.55, 0.75, 34, 40); shape(c, [Q(0, 0), Q(42, 0), Q(42, 14), Q(0, 14)], "#dfe5e8", 1.6); shape(c, [Q(0, 11), Q(42, 11), Q(42, 15), Q(0, 15)], "#c9a227", 1.6); shape(c, smooth([Q(40, 4), Q(54, 4), Q(58, 12), Q(54, 22), Q(42, 18)], 2), "#c07a3a"); }
+        else saw(c, P, 1.1, 0.75, 40, "#c07a3a");
       });
     },
-    safety: () => I.sprite("safety2", 1, 1, 80, (c, P) => {
-      // a yellow cabinet with goggles, ear muffs and a push stick on its open front
-      box(c, P, 0.1, 0.1, 0, 0.8, 0.8, 58, "#f2c400");
-      box(c, P, 0.05, 0.05, 58, 0.9, 0.9, 5, "#d9a400");
-      const face = (y, z) => P(0.9, y, z);
-      I.poly(c, [face(0.2, 52), face(0.8, 52), face(0.8, 8), face(0.2, 8)], "#fff7e6");
-      c.strokeStyle = OL; c.lineWidth = 1.6; c.beginPath(); const q = [face(0.2, 52), face(0.8, 52), face(0.8, 8), face(0.2, 8)]; c.moveTo(...q[0]); q.slice(1).forEach(p => c.lineTo(...p)); c.closePath(); c.stroke();
-      // goggles
-      const g1 = face(0.5, 42); c.fillStyle = "rgba(143,211,255,.8)"; c.strokeStyle = "#0f8fd6"; c.lineWidth = 2.5;
-      c.beginPath(); c.roundRect(g1[0] - 9, g1[1] - 4, 18, 9, 4); c.fill(); c.stroke(); c.strokeStyle = OL; c.lineWidth = 1.2; c.stroke();
-      // ear muffs
-      const m = face(0.5, 26); c.strokeStyle = OL; c.lineWidth = 3; c.beginPath(); c.arc(m[0], m[1] + 2, 8, Math.PI, 0); c.stroke();
-      c.fillStyle = "#d9483b"; c.lineWidth = 1.8; for (const dx of [-8, 8]) { c.beginPath(); c.ellipse(m[0] + dx, m[1] + 4, 3.5, 5, 0, 0, 7); c.fill(); c.stroke(); }
-      // push stick hanging on the side
-      const ps = P(0.5, 0.9, 40), pe = P(0.5, 0.9, 12); c.lineCap = "round"; c.strokeStyle = OL; c.lineWidth = 6; c.beginPath(); c.moveTo(...ps); c.lineTo(...pe); c.stroke(); c.strokeStyle = "#2fb37e"; c.lineWidth = 3.5; c.stroke();
-      // green cross
-      const gc = P(0.9, 0.5, 60); c.fillStyle = "#2b8a4a"; c.fillRect(gc[0] - 2, gc[1] - 8, 4, 10);
+    safety: () => I.sprite("safety3", 1, 1, 96, (c, P) => {
+      // a corner safety station: two pegboard panels on posts, a green first-aid sign on top, a yellow and black floor mat
+      box(c, P, 0.05, 0.05, 0, 0.9, 0.9, 1, "#f2c400", { edge: false });
+      for (let i = 0; i < 6; i++) { const a = P(0.05 + i * 0.15, 0.95, 1), b = P(0.13 + i * 0.15, 0.95, 1), d = P(0.95, 0.05 + i * 0.15, 1), e = P(0.95, 0.13 + i * 0.15, 1); c.strokeStyle = "#222"; c.lineWidth = 3; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.moveTo(d[0], d[1]); c.lineTo(e[0], e[1]); c.stroke(); }
+      const PB = "#d9b98a";
+      box(c, P, 0.05, 0.05, 2, 0.9, 0.1, 74, PB);                                       // back panel (along x)
+      box(c, P, 0.05, 0.15, 2, 0.1, 0.8, 74, PB);                                       // side panel (along y)
+      // pegboard holes on the two faces we see
+      c.fillStyle = "rgba(90,60,30,.45)";
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 9; j++) { const a = P(0.18 + i * 0.16, 0.15, 10 + j * 7.5), b = P(0.15, 0.24 + i * 0.15, 10 + j * 7.5); c.fillRect(a[0], a[1], 1.4, 1.4); c.fillRect(b[0], b[1], 1.4, 1.4); }
+      // header sign: green with a white cross
+      box(c, P, 0.03, 0.03, 76, 0.94, 0.14, 14, "#2b8a4a");
+      box(c, P, 0.03, 0.17, 76, 0.14, 0.8, 14, "#2b8a4a");
+      { const q = P(0.5, 0.17, 83); c.fillStyle = "#fff"; c.fillRect(q[0] - 2, q[1] - 6, 4, 12); c.fillRect(q[0] - 6, q[1] - 2, 12, 4); }
+      { const q = P(0.17, 0.57, 83); c.fillStyle = "#fff"; c.fillRect(q[0] - 2, q[1] - 6, 4, 12); c.fillRect(q[0] - 6, q[1] - 2, 12, 4); }
+      // safety glasses (two pairs) on hooks: clear wraparound lenses, dark frames
+      const glasses = (x, z) => { const g = P(x, 0.16, z); c.fillStyle = "rgba(170,220,250,.85)"; c.strokeStyle = OL; c.lineWidth = 1.6;
+        c.beginPath(); c.ellipse(g[0] - 4, g[1], 4.2, 3.2, 0.1, 0, 7); c.fill(); c.stroke(); c.beginPath(); c.ellipse(g[0] + 4, g[1] + 2, 4.2, 3.2, 0.1, 0, 7); c.fill(); c.stroke();
+        c.strokeStyle = "#222"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(g[0] - 8, g[1] - 1); c.lineTo(g[0] - 10, g[1] - 4); c.moveTo(g[0] + 8, g[1] + 1); c.lineTo(g[0] + 10, g[1] - 1); c.stroke();
+        c.fillStyle = "rgba(255,255,255,.8)"; c.fillRect(g[0] - 5, g[1] - 2, 2, 1); };
+      glasses(0.35, 62); glasses(0.72, 62);
+      // ear muffs: red cups on a black band
+      { const m = P(0.55, 0.16, 42); c.strokeStyle = OL; c.lineWidth = 4; c.beginPath(); c.arc(m[0], m[1] + 2, 7, Math.PI * 1.05, Math.PI * 1.95); c.stroke(); c.strokeStyle = "#333"; c.lineWidth = 2; c.stroke();
+        c.fillStyle = "#d9483b"; c.strokeStyle = OL; c.lineWidth = 1.6; for (const dx of [-7, 7]) { c.beginPath(); c.ellipse(m[0] + dx, m[1] + 5, 3.5, 5, 0, 0, 7); c.fill(); c.stroke(); } }
+      // dust masks: white cups with a blue strap
+      for (const z of [22]) for (const x of [0.32, 0.72]) { const d = P(x, 0.16, z); c.fillStyle = "#f6f3ea"; c.strokeStyle = OL; c.lineWidth = 1.5; c.beginPath(); c.ellipse(d[0], d[1], 4.5, 4, 0, 0, 7); c.fill(); c.stroke(); c.strokeStyle = "#3c8dd6"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(d[0] - 5, d[1] - 1); c.lineTo(d[0] - 7, d[1] - 5); c.stroke(); }
+      // face shield hanging on the side panel
+      { const f = P(0.16, 0.42, 58); c.fillStyle = "#333"; c.fillRect(f[0] - 6, f[1] - 2, 12, 3); c.fillStyle = "rgba(190,230,255,.7)"; c.strokeStyle = OL; c.lineWidth = 1.4; c.beginPath(); c.roundRect(f[0] - 6, f[1] + 1, 12, 13, 3); c.fill(); c.stroke(); }
+      // push sticks (yellow, notched) on the side panel
+      for (const [y, col] of [[0.66, "#f2c400"], [0.8, "#2fb37e"]]) { const a = P(0.16, y, 52), b = P(0.16, y, 26); stroke(c, [a, b], col, 3.5); const n = P(0.16, y + 0.04, 27); c.fillStyle = OL; c.fillRect(n[0], n[1] - 3, 3, 3); }
+      // a box of foam ear plugs on a little shelf
+      box(c, P, 0.16, 0.55, 20, 0.12, 0.38, 2, "#8a6440");
+      box(c, P, 0.18, 0.6, 22, 0.1, 0.22, 7, "#e07b22");
+      // gloves on the back panel
+      { const g = P(0.85, 0.16, 32); c.fillStyle = "#c9a26a"; c.strokeStyle = OL; c.lineWidth = 1.4; c.beginPath(); c.roundRect(g[0] - 3, g[1] - 6, 7, 10, 2); c.fill(); c.stroke(); }
+      for (const [x, y] of [[0.05, 0.92], [0.92, 0.05]]) box(c, P, x, y, 0, 0.06, 0.06, 90, "#6b4a2f");
     }),
     dust: (v) => I.sprite("dust3" + v, 1, 1, 130, (c, P) => {
       if (v === "broom") {
@@ -158,14 +313,19 @@
         return;
       }
       if (v === "vac") {
-        box(c, P, 0.2, 0.2, 0, 0.6, 0.6, 34, "#d9483b"); box(c, P, 0.25, 0.25, 34, 0.5, 0.5, 8, "#333");
-        const a = P(0.5, 0.5, 42), b = P(0.9, 0.2, 60);
-        c.strokeStyle = OL; c.lineWidth = 6; c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo(b[0] + 20, b[1] - 20, b[0], b[1]); c.stroke();
-        c.strokeStyle = "#555"; c.lineWidth = 3; c.stroke();
+        // shop vac: a canister on casters, black lid and motor head, a handle, and the hose wound up with its wand
+        for (const [x, y] of [[0.3, 0.35], [0.7, 0.35], [0.3, 0.7], [0.7, 0.7]]) { const w = P(x, y, 1); c.fillStyle = "#222"; c.beginPath(); c.arc(w[0], w[1], 2.5, 0, 7); c.fill(); }
+        cyl(c, P, 0.5, 0.52, 3, 15, 30, "#d9483b");
+        cyl(c, P, 0.5, 0.52, 33, 16, 5, "#333");
+        cyl(c, P, 0.5, 0.52, 38, 11, 7, "#444");
+        { const a = P(0.42, 0.52, 45), b = P(0.42, 0.52, 51), d = P(0.58, 0.52, 51), e = P(0.58, 0.52, 45); stroke(c, [a, b, d, e], "#333", 2.5); }
+        { const l = P(0.5, 0.9, 14); c.fillStyle = "#fff7e6"; c.fillRect(l[0] - 6, l[1] - 4, 12, 7); c.strokeStyle = OL; c.lineWidth = 1; c.strokeRect(l[0] - 6, l[1] - 4, 12, 7); }
+        const h0 = P(0.82, 0.5, 22); stroke(c, smooth([h0, P(1.0, 0.6, 20), P(1.0, 0.9, 6), P(0.7, 1.0, 2), P(0.4, 0.98, 2)], 3), "#555", 4);
+        stroke(c, [P(0.15, 0.95, 2), P(0.08, 0.9, 52)], "#c9d1d5", 3); stroke(c, [P(0.15, 0.95, 2), P(0.25, 0.97, 0)], "#333", 4);
         return;
       }
       // an upright cylinder: base point, radius (px), height (px), colours
-      const cyl = (x, y, z, r, h, col, top) => {
+      const cylL = (x, y, z, r, h, col, top) => {
         const b0 = P(x, y, z), t0 = P(x, y, z + h);
         c.fillStyle = col; c.strokeStyle = OL; c.lineWidth = 2.2;
         c.beginPath(); c.moveTo(b0[0] - r, b0[1]); c.lineTo(t0[0] - r, t0[1]); c.ellipse(t0[0], t0[1], r, r / 2, 0, Math.PI, 0, false); c.lineTo(b0[0] + r, b0[1]); c.ellipse(b0[0], b0[1], r, r / 2, 0, 0, Math.PI, false); c.closePath();
@@ -177,25 +337,25 @@
       if (v === "dc") {
         // single-stage collector: a blue blower on a stand, a felt filter bag on top, a clear chip bag below
         box(c, P, 0.1, 0.1, 0, 0.8, 0.8, 5, "#4a4f55");
-        cyl(0.5, 0.5, 5, 12, 26, "#c9d6dc");                              // clear chip bag (bottom)
+        cylL(0.5, 0.5, 5, 12, 26, "#c9d6dc");                              // clear chip bag (bottom)
         c.fillStyle = "rgba(200,170,120,.8)"; const cb = P(0.5, 0.5, 8); c.beginPath(); c.ellipse(cb[0], cb[1] - 4, 10, 6, 0, 0, 7); c.fill(); // chips inside
-        cyl(0.5, 0.5, 31, 15, 16, "#3c8dd6");                             // blower housing
+        cylL(0.5, 0.5, 31, 15, 16, "#3c8dd6");                             // blower housing
         box(c, P, 0.72, 0.3, 36, 0.3, 0.3, 8, "#2f6fa8");                 // intake
-        cyl(0.5, 0.5, 47, 4, 6, "#9aa7ad");                               // neck
-        cyl(0.5, 0.5, 53, 13, 40, "#f2efe6", "#e4dfd0");                  // filter bag (top)
+        cylL(0.5, 0.5, 47, 4, 6, "#9aa7ad");                               // neck
+        cylL(0.5, 0.5, 53, 13, 40, "#f2efe6", "#e4dfd0");                  // filter bag (top)
         const band = P(0.5, 0.5, 58); c.strokeStyle = "#555"; c.lineWidth = 2.5; c.beginPath(); c.ellipse(band[0], band[1], 13, 6.5, 0, 0, Math.PI); c.stroke();
         c.strokeStyle = "rgba(120,110,90,.35)"; c.lineWidth = 1.2; for (const dx of [-6, 0, 6]) { const a1 = P(0.5, 0.5, 62), a2 = P(0.5, 0.5, 90); c.beginPath(); c.moveTo(a1[0] + dx, a1[1] + 5); c.lineTo(a2[0] + dx, a2[1] + 5); c.stroke(); }
         return;
       }
       // cyclone: a steel cone over a drum, the orange motor on top
-      cyl(0.5, 0.5, 0, 15, 34, "#6d7378");                                 // drum
+      cylL(0.5, 0.5, 0, 15, 34, "#6d7378");                                 // drum
       const b2 = P(0.5, 0.5, 40), t2 = P(0.5, 0.5, 88);
       const gr = c.createLinearGradient(t2[0] - 20, 0, t2[0] + 20, 0); gr.addColorStop(0, "#f2f5f7"); gr.addColorStop(0.5, "#d3dbe0"); gr.addColorStop(1, "#98a4ab");
       c.fillStyle = gr; c.strokeStyle = OL; c.lineWidth = 2.4;
       c.beginPath(); c.moveTo(b2[0] - 5, b2[1]); c.lineTo(t2[0] - 18, t2[1]); c.lineTo(t2[0] + 18, t2[1]); c.lineTo(b2[0] + 5, b2[1]); c.closePath(); c.fill(); c.stroke();
-      cyl(0.5, 0.5, 34, 5, 6, "#9aa7ad");
-      cyl(0.5, 0.5, 88, 18, 12, "#c9d2d8");
-      cyl(0.5, 0.5, 100, 11, 16, "#e07b22");
+      cylL(0.5, 0.5, 34, 5, 6, "#9aa7ad");
+      cylL(0.5, 0.5, 88, 18, 12, "#c9d2d8");
+      cylL(0.5, 0.5, 100, 11, 16, "#e07b22");
     }),
     dry: () => I.sprite("dry", 1, 1.4, 70, (c, P) => {
       box(c, P, 0.05, 0.05, 0, 0.12, 0.12, 60, DARK); box(c, P, 0.05, 1.23, 0, 0.12, 0.12, 60, DARK);
@@ -205,10 +365,23 @@
         for (const y of [0.25, 0.65, 1.05]) box(c, P, 0.15, y, 9 + s * 18, 0.7, 0.08, 3, "#c9a26a");
       }
     }),
-    layout: () => I.sprite("layout", 2, 1, 50, (c, P) => {
+    layout: () => I.sprite("layout2", 2, 1, 56, (c, P) => {
       bench(c, P, 2, 1, 34, "#a8784a");
-      box(c, P, 0.2, 0.2, 34, 0.35, 0.35, 8, "#f2c400");
-      box(c, P, 1.1, 0.3, 34, 0.6, 0.08, 3, "#c0c0c0"); box(c, P, 1.1, 0.3, 34, 0.08, 0.45, 3, "#c0c0c0");
+      box(c, P, 0.15, 0.3, 34, 1.7, 0.35, 3, "#d8b27a");                                // a board to mark
+      // tape measure: yellow case, the blade pulled out along the board with tick marks
+      box(c, P, 0.55, 0.36, 37, 1.1, 0.1, 0.6, "#f2d23a", { edge: false });
+      for (let i = 0; i <= 11; i++) { const a = P(0.57 + i * 0.09, 0.36, 37.6), b = P(0.57 + i * 0.09, 0.36 + (i % 4 ? 0.04 : 0.07), 37.6); c.strokeStyle = "#222"; c.lineWidth = 1; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+      box(c, P, 1.65, 0.33, 37, 0.04, 0.14, 2, "#9aa7ad");                              // the hook on the end
+      box(c, P, 0.25, 0.3, 37, 0.32, 0.3, 10, "#f2c400");
+      { const k = P(0.41, 0.6, 42); c.fillStyle = "#333"; c.beginPath(); c.arc(k[0], k[1], 3, 0, 7); c.fill(); }
+      // combination square: steel blade with a cast head
+      box(c, P, 1.0, 0.75, 34, 0.75, 0.07, 1, "#d6dde0"); box(c, P, 1.0, 0.68, 34, 0.12, 0.22, 5, "#3c6e8f");
+      // speed square: a red triangle lying flat
+      shape(c, [P(0.2, 0.72, 34.5), P(0.6, 0.72, 34.5), P(0.2, 0.95, 34.5)], "#d9483b", 1.6);
+      shape(c, [P(0.27, 0.77, 34.6), P(0.42, 0.77, 34.6), P(0.27, 0.86, 34.6)], "#a8784a", 1);
+      // a pencil
+      stroke(c, [P(0.75, 0.85, 35), P(0.95, 0.9, 35)], "#f2c400", 2.5);
+      stroke(c, [P(0.95, 0.9, 35), P(1.0, 0.91, 35)], "#e8c9a0", 1.5);
     }),
     mitre: (v) => I.sprite("mitre2" + (v || ""), 2, 1, 86, (c, P) => {
       bench(c, P, 2, 1, 30, "#7b5a3a");
@@ -550,5 +723,5 @@
     ctx.fillStyle = "#a8743f"; ctx.strokeStyle = OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(fx - 13, fy - 10, 26, 6, 2); ctx.fill(); ctx.stroke();
   }
 
-  SD.Art = { STATIONS, pal, gatePost, flag, wall, brace, catapultBase, person, raider, boardItem, dustPile, duct, broom, SPEC, rr };
+  SD.Art = { kit: { stroke, up, upY, shape, smooth, ring, flat, cyl, blade, handPlane, saw, circSaw, cordless, handRouter }, STATIONS, pal, gatePost, flag, wall, brace, catapultBase, person, raider, boardItem, dustPile, duct, broom, SPEC, rr };
 })();

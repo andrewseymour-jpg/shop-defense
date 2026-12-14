@@ -99,6 +99,15 @@
   // Tool store. sec = shelf, round = in stock from, need = buy this first,
   // skill = do the step yourself this many times first (automation).
   const UPGRADES = [
+    // basic hand tools: each adds its station to the shop (opens: station). In stock once that station's wave comes.
+    { id: "jack", sec: "Milling", st: "jointer", opens: "jointer", name: "Jack plane", tag: "basic", price: 10, round: 1, note: "Adds a jointer station. Flatten boards by hand." },
+    { id: "smooth", sec: "Milling", st: "planer", opens: "planer", name: "Smoothing plane", tag: "basic", price: 10, round: 1, note: "Adds a planer station. Plane boards by hand." },
+    { id: "ripsaw", sec: "Saws", st: "rip", opens: "rip", name: "Rip saw", tag: "basic", price: 12, round: 1, note: "Adds a rip station. Cut along the grain by hand." },
+    { id: "coping", sec: "Saws", st: "curve", opens: "curve", name: "Coping saw", tag: "basic", price: 12, round: 1, note: "Adds a curve station. Cut curves by hand." },
+    { id: "brace", sec: "Drill and route", st: "drill", opens: "drill", name: "Brace and bit", tag: "basic", price: 12, round: 1, note: "Adds a drill station. Bore holes by hand." },
+    { id: "chisel", sec: "Drill and route", st: "router", opens: "router", name: "Chisel and mallet", tag: "basic", price: 12, round: 1, note: "Adds a joint station. Cut joints by hand." },
+    { id: "tape", sec: "Wood", st: "layout", opens: "layout", name: "Tape and square", tag: "basic", price: 8, round: 1, note: "Adds a layout bench. Mark boards to length." },
+    { id: "broom", sec: "Dust", st: "dust", opens: "dust", name: "Broom and dustpan", tag: "basic", price: 5, round: 1, note: "Adds a dust corner. Sweep up sawdust." },
     { id: "j6", sec: "Milling", st: "jointer", name: "6 in. jointer", tag: "speed", price: 30, round: 1, note: "Flattens by itself." },
     { id: "bplaner", sec: "Milling", st: "planer", name: "Benchtop planer", tag: "speed", price: 35, round: 1, note: "Planes by itself." },
     { id: "helical", sec: "Milling", st: "planer", name: "Helical head", tag: "quality", price: 60, round: 2, need: "bplaner", note: "No tearout in hard wood." },
