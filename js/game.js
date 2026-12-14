@@ -139,6 +139,13 @@
     return null;
   }
   const GEAR_WORD = { glasses: "Glasses!", muffs: "Ear muffs!", stick: "Push stick!" };
+  // No gear at a power tool: you get hurt and sit out for first aid (the clock keeps going)
+  const HURT_T = 6, HURT_WORD = { glasses: "Ouch! Chip in the eye", muffs: "Ouch! Ears ringing", stick: "Ouch! Hand near the blade" };
+  function injure(pl, what) {
+    if (pl.hurt > 0 || pl.hurtCd > 0) return;
+    pl.hurt = HURT_T; pl.hurtCd = HURT_T + 8; roundStats.hurt = (roundStats.hurt || 0) + 1;
+    const p = I.toScreen(pl.x, pl.y, 95); FX.float(HURT_WORD[what], p[0], p[1], "#ff6b5b", 18); S.thud();
+  }
   const stage = () => SG.stageOf(G.level, G.wave);
   function owned(k) {
     const s = ST[k];
@@ -282,7 +289,7 @@
       if (layoutGame) return;
       const k = as(pl, nearStation); if (k) SD.Coop.send("in", { bump: k }); return;
     }
-    if (layoutGame) return;
+    if (layoutGame || pl.hurt > 0) return;
     as(pl, () => { const k = nearStation(); if (k) { stations[k].cd = 0; bump(k); } });
   }
   // Menu: pauses the game (not online, where the other player keeps going)
@@ -381,10 +388,31 @@
     if (e.pointerType === "touch") {
       touchSeen = true;
       if (touchWalk() && onUse(mx, my)) { const who = guest ? 1 : 0; if (players[who]) use(players[who]); S.tick(); return; }
-      if (touchWalk() && !stick && my > 46 && my < 456 && !recipeAt(mx, my)) { stick = { id: e.pointerId, ox: mx, oy: my, x: mx, y: my, t0: performance.now(), moved: false }; return; }
+      if (touchWalk() && !stick && madeAt(mx, my) < 0 && my > 46 && my < 456 && !recipeAt(mx, my)) { stick = { id: e.pointerId, ox: mx, oy: my, x: mx, y: my, t0: performance.now(), moved: false }; return; }
     }
     clickAt(mx, my, e);
   });
+  // A defense picked up from the Made panel, following the pointer until it is let go
+  let held = null;
+  function heldTarget(h) {
+    h = h || held; const def = placeQ[placeSel]; if (!h || !h.moved || !midPlace || !def) return null;
+    let best = null, bd = 44;
+    for (const t of targets(def)) { const d = Math.hypot(wx(h.x) - t.x, wy(h.y) - t.y); if (d < bd) { bd = d; best = t; } }
+    return best;
+  }
+  function dropHeld(e) {
+    if (!held || e.pointerId !== held.id) return;
+    const h = held; held = null;
+    if (!h.moved || h.y > 456) return; // a click, or let go over the tray: the tray stays open
+    if (guest) { SD.Coop.send("in", { mid: [Math.round(h.x), Math.round(h.y), Math.round(wx(h.x)), Math.round(wy(h.y))] }); return; }
+    const t = heldTarget(h); if (t) midPlaceOne(placeQ[placeSel], t);
+  }
+  function drawHeld() {
+    if (!held || !held.moved) return;
+    const spr = trayPic(held.pic), k = Math.min(64 / spr.cv.width, 64 / spr.cv.height) * 1.0;
+    ctx.globalAlpha = 0.85; ctx.drawImage(spr.cv, held.x - spr.cv.width * k / 2, held.y - spr.cv.height * k + 10, spr.cv.width * k, spr.cv.height * k); ctx.globalAlpha = 1;
+  }
+  addEventListener("pointerup", e => dropHeld(e)); addEventListener("pointercancel", e => { if (held && e.pointerId === held.id) held = null; });
   function stickEnd(e) {
     if (!stick || e.pointerId !== stick.id) return;
     const st = stick; stick = null;
@@ -415,7 +443,12 @@
     if (mx > MENU_X && my < 46) { openMenu(); return; }
     if (mx > FULL_X && mx < FULL_X + 42 && my < 46) { SD.UI.fullscreen(); return; }
     if (phase !== "title" && mx > LB_X && mx < LB_X + LB_W && my < 46) { openBoard(); return; }
-    { const mi = madeAt(mx, my); if (mi >= 0) { if (guest) SD.Coop.send("in", { placeMade: mi }); else placeFromMade(mi); return; } }
+    { const mi = madeAt(mx, my); if (mi >= 0) {
+      const d = (guest ? guestMade : madeList())[mi];
+      if (guest) SD.Coop.send("in", { placeMade: mi }); else placeFromMade(mi);
+      // hold it: dragging it onto a yellow spot places it there (dropHeld)
+      if (e && e.type === "pointerdown" && d) { drag = null; held = { id: e.pointerId, ox: mx, oy: my, x: mx, y: my, moved: false, pic: { type: d.t, species: d.s, str: d.q } }; }
+      return; } }
     if (guest) { guestClick(mx, my); return; }
     if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) pickLayout(i); return; }
     if (midPlace) { midClick(mx, my); return; }
@@ -460,7 +493,7 @@
   }
   function movePlayer(dt, sx, sy) {
     const push = player.push;
-    player.moving = (sx || sy) && !SD.UI.busy();
+    player.moving = (sx || sy) && !SD.UI.busy() && !(player.hurt > 0);
     if (!player.moving) { player.push = { k: null, t: 0 }; return; }
     const [dx, dy] = I.screenDirToTile(sx * 2, sy);
     // sawdust on the floor slows you down
@@ -523,6 +556,7 @@
   }
 
   function bump(k) {
+    if (player.hurt > 0) return;
     const st = stations[k]; if (!st || st.cd > 0) return; st.cd = 0.45;
     const c = player.carry;
     // the broom sweeps whatever you walk into
@@ -680,6 +714,7 @@
     }
   }
   function updateStations(dt) {
+    for (const pl of players) { if (pl.hurt > 0) pl.hurt = Math.max(0, pl.hurt - dt); if (pl.hurtCd > 0) pl.hurtCd -= dt; }
     autoSweep(dt);
     for (const k in stations) {
       const st = stations[k]; st.cd = Math.max(0, st.cd - dt);
@@ -688,7 +723,7 @@
       // gear: checked on the player nearest the station
       const np = players.reduce((a, b) => rectDist(b.x, b.y, ST[k]) < rectDist(a.x, a.y, ST[k]) ? b : a);
       st.blocked = as(np, () => missingGear(k));
-      if (st.blocked) continue;
+      if (st.blocked) { if (nearP(k).includes(np)) injure(np, st.blocked); continue; }
       const t = tool(k);
       st.clog = t.kind === "machine" && st.dust >= 1;
       if (st.clog) continue;
@@ -706,6 +741,7 @@
       const jig = tool("assembly").kind === "machine";
       const hands = nearP("assembly").filter(p => !p.carry && !p.tool), near = hands.length > 0;
       assembling.blocked = assembling.fast.kind === "brad" && !(jig ? players : hands.length ? hands : players).some(p => p.gear.glasses) ? "glasses" : null;
+      if (assembling.blocked && near) injure(hands[0], "glasses");
       if (!assembling.blocked && (near || jig)) { assembling.work += dt / assembling.dur; if (Math.random() < dt * 4) S.thud(); }
       if (assembling.work >= 1) finishAssembly();
     }
@@ -1288,6 +1324,7 @@
     G.coins += standCoins;
     const stars = lost ? 0 : hearts === 3 && roundStats.broke === 0 ? 3 : hearts === 3 ? 2 : 1;
     const lines = [["Enemies stopped", roundStats.stopped], ["Defenses standing", standing + (lost ? "" : "  (+" + standCoins + ")")], ["Clean boards", roundStats.clean]];
+    if (roundStats.hurt) lines.push(["Injuries (no gear)", roundStats.hurt]);
     if (roundStats.early) lines.push(["Early start bonus", "+" + roundStats.early]);
     lines.push(["Coins this wave", "+" + (G.coins - roundStartCoins)]);
     let note = "", goal = null, title = null;
@@ -1493,6 +1530,14 @@
     if (player.i === 1 && other && lk.shirt === (other.look ? other.look.shirt : L("shirt").col)) lk.shirt = "#d9483b";
     A.person(ctx, p[0], p[1], Object.assign({ walk: player.moving ? player.walk : 0, face: player.face, glasses: player.gear.glasses, muffs: player.gear.muffs, carry: !!player.carry }, lk));
     if (twoOn()) { ctx.fillStyle = P_COL[player.i]; ctx.strokeStyle = I.OL; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], p[1] - 78, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#3b2a1e"; ctx.font = '13px "Lilita One"'; ctx.textAlign = "center"; ctx.fillText(player.i + 1, p[0], p[1] - 73); }
+    if (player.hurt > 0) {
+      // first aid: a red cross badge and a bar that empties, then back to work
+      const y = p[1] + 22, f = player.hurt / HURT_T; // under the feet, clear of the station's gear sign
+      ctx.fillStyle = "rgba(40,26,14,.8)"; ctx.beginPath(); ctx.roundRect(p[0] - 40, y - 12, 80, 30, 8); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.fillRect(p[0] - 34, y - 8, 14, 14); ctx.fillStyle = "#e0453a"; ctx.fillRect(p[0] - 29, y - 6, 4, 10); ctx.fillRect(p[0] - 32, y - 3, 10, 4);
+      ctx.font = "800 11px Nunito, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = "#fff"; ctx.fillText("First aid", p[0] - 15, y + 3);
+      ctx.fillStyle = "#5a4030"; ctx.fillRect(p[0] - 34, y + 10, 68, 4); ctx.fillStyle = "#ff6b5b"; ctx.fillRect(p[0] - 34, y + 10, 68 * f, 4);
+    }
     if (player.tool === "broom") {
       // swings while sweeping (next to a dusty station) or walking
       const busy = sweepNear(player).length > 0, sw = busy ? Math.sin(clock * 14) : player.moving ? Math.sin(player.walk * 0.5) * 0.4 : 0;
@@ -1689,7 +1734,7 @@
     const list = guest ? guestMade : madeList(), L = madeLayout(list), { ROW, x, show, more, h, y0 } = L;   // sits on the grass, bottom left, grows up
     ctx.fillStyle = "rgba(40,26,14,.78)"; A.rr(ctx, x, y0, 132, h, 10);
     ctx.textAlign = "left"; label("Made: " + list.length, x + 66, y0 + 20, "#ffd166", 15);
-    if (list.some(d => d.r)) { ctx.font = "800 9px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.textAlign = "center"; ctx.fillText("Click one to place it", x + 66, y0 + h + 11); }
+    if (list.some(d => d.r)) { ctx.font = "800 9px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.textAlign = "center"; ctx.fillText("Click or drag one to place it", x + 66, y0 + h + 11); }
     if (!list.length) { ctx.font = "800 11px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.textAlign = "center"; ctx.fillText("Nothing yet", x + 66, y0 + 46); return; }
     if (more) { ctx.font = "800 11px Nunito"; ctx.fillStyle = "#fff7e6"; ctx.textAlign = "center"; ctx.fillText("+" + more + " more", x + 66, y0 + 40); }
     show.forEach((d, i) => {
@@ -1718,7 +1763,7 @@
       ctx.textAlign = "center"; label(left + (left === 1 ? " enemy" : " enemies"), 360, 24, "#fff", 16);
       const nx = nextIn();
       ctx.font = "800 11px Nunito, sans-serif"; ctx.fillStyle = "#fff7e6";
-      ctx.fillText(nx > 0 ? "More in " + nx + " s" : spawnQ.length ? "More coming" : "Last ones!", 360, 39);
+      ctx.fillText(nx > 0 ? "More in " + nx + " s" : spawnQ.length ? "More coming" : left === 1 ? "Last one!" : "Last ones!", 360, 39);
     }
     if (shopOn()) {
       if (phase === "build") {
@@ -1817,7 +1862,8 @@
   }
   function drawTargets() {
     const def = placeQ[placeSel]; if (!def) return;
-    const b = 1 + Math.sin(clock * 6) * 0.15;
+    const b = 1 + Math.sin(clock * 6) * 0.15, ht = heldTarget();
+    if (ht) { ctx.fillStyle = "rgba(255,209,102,.45)"; ctx.beginPath(); ctx.ellipse(ht.x, ht.y, 30, 15, 0, 0, 7); ctx.fill(); }
     for (const t of targets(def)) {
       ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(t.x, t.y, 26 * b, 13 * b, 0, 0, 7); ctx.stroke();
       ctx.strokeStyle = "rgba(60,40,20,.6)"; ctx.lineWidth = 1.5; ctx.stroke();
@@ -1887,7 +1933,7 @@
     if (cfg.scen.rain && phase !== "shop") SG.rain(ctx, clock);
     drawHud(); drawClose(); drawBanner(dt);
     if (fortView) drawFortView();
-    drawInfo(dt); drawTouch();
+    drawInfo(dt); drawTouch(); drawHeld();
     if (sellAsk != null) drawSellBox(); // on top of the banner
     if (layoutGame) drawLayoutGame(); SD.Hook.drawToasts(dt);
     requestAnimationFrame(frame);
@@ -1916,6 +1962,7 @@
     panBy(e.deltaX * k * 0.7 / cam.z, e.deltaY * k * 0.7 / cam.z);
   }, { passive: false });
   cv.addEventListener("pointermove", e => {
+    if (held && e.pointerId === held.id) { [held.x, held.y] = evXY(e); if (Math.hypot(held.x - held.ox, held.y - held.oy) > 8) held.moved = true; return; }
     if (stick && e.pointerId === stick.id) { [stick.x, stick.y] = evXY(e); if (Math.hypot(stick.x - stick.ox, stick.y - stick.oy) > 10) stick.moved = true; return; }
     { const r = cv.getBoundingClientRect(); hover = { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
     if (!drag || !(e.buttons & 1) || !canPan()) { drag = null; return; }
@@ -1961,7 +2008,7 @@
     for (const k in stations) { const x = stations[k]; st[k] = { board: plain(x.board), queue: x.queue.map(plain), out: x.out.map(plain), work: x.work, done: x.done, stall: x.stall, dust: x.dust, blocked: x.blocked, clog: x.clog }; }
     return {
       ph: phase, time, hearts, nx: phase === "defend" ? nextIn() : 0, recipe, bin, speed, level: G.level, wave: G.wave, coins: G.coins, up: G.upgrades, lumber: lumber.length, spawn: spawnQ.length,
-      pl: players.map(p => ({ x: p.x, y: p.y, face: p.face, walk: p.walk, moving: p.moving, carry: plain(p.carry), tool: p.tool, gear: p.gear, look: p.look })),
+      pl: players.map(p => ({ x: p.x, y: p.y, face: p.face, walk: p.walk, moving: p.moving, carry: plain(p.carry), tool: p.tool, gear: p.gear, look: p.look, hurt: p.hurt || 0 })),
       st, pile: pile.map(plain), yard, kept, made: madeList(), slots, cats, decoys, placeQ, placeSel, raiders,
       rocks: rocks.map(k => Object.assign({}, k, { target: null })), drying: drying.map(d => ({ b: plain(d.b), t: d.t })),
       asm: assembling && { recipe: assembling.recipe, work: assembling.work, dur: assembling.dur, blocked: assembling.blocked, boards: assembling.boards.map(plain), fast: assembling.fast.id },
@@ -1979,7 +2026,7 @@
     setPlayers();
     s.pl.forEach((q, i) => {
       const p = players[i]; if (!p) return;
-      Object.assign(p, { carry: revive(q.carry), tool: q.tool, gear: q.gear, look: q.look });
+      Object.assign(p, { carry: revive(q.carry), tool: q.tool, gear: q.gear, look: q.look, hurt: q.hurt || 0 });
       if (i === 0) Object.assign(p, { tx: q.x, ty: q.y, face: q.face, walk: q.walk, moving: q.moving });
     });
     for (const k in s.st) { const q = s.st[k]; Object.assign(stations[k], q, { board: revive(q.board), queue: q.queue.map(revive), out: q.out.map(revive) }); }

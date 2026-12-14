@@ -210,16 +210,53 @@
       box(c, P, 0.2, 0.2, 34, 0.35, 0.35, 8, "#f2c400");
       box(c, P, 1.1, 0.3, 34, 0.6, 0.08, 3, "#c0c0c0"); box(c, P, 1.1, 0.3, 34, 0.08, 0.45, 3, "#c0c0c0");
     }),
-    mitre: (v) => I.sprite("mitre" + (v || ""), 2, 1, 70, (c, P) => {
+    mitre: (v) => I.sprite("mitre2" + (v || ""), 2, 1, 86, (c, P) => {
       bench(c, P, 2, 1, 30, "#7b5a3a");
-      box(c, P, 0.3, 0.2, 30, 1.4, 0.6, 5, "#9aa7ad");
-      box(c, P, 0.3, 0.1, 35, 1.4, 0.1, 8, "#c0c0c0");
-      const q = P(1.0, 0.5, 56); c.fillStyle = "#d8dde0"; c.beginPath(); c.arc(q[0], q[1], 15, 0, 7); c.fill();
-      c.strokeStyle = OL; c.lineWidth = 2.4; c.stroke();
-      c.fillStyle = "#d9483b"; c.beginPath(); c.arc(q[0], q[1], 15, Math.PI * 1.05, Math.PI * 1.95); c.lineTo(q[0], q[1]); c.closePath(); c.fill(); c.stroke();
-      box(c, P, 0.95, 0.45, 36, 0.12, 0.12, 14, "#555");
-      box(c, P, 1.05, 0.4, 62, 0.5, 0.15, 5, "#222");
-      if (v === "S") box(c, P, 0.2, 0.1, 43, 0.12, 0.2, 8, "#d9483b");
+      // a flat face across the board (the y-z plane at a given x): blade, motor cap and handle are drawn in it
+      const yz = (x, y, z, fn) => { const o = P(x, y, z), e = P(x, y + 1, z); const dx = e[0] - o[0], dy = e[1] - o[1], l = Math.hypot(dx, dy); c.save(); c.translate(o[0], o[1]); c.transform(dx / l, dy / l, 0, 1, 0, 0); fn(); c.restore(); };
+      const disc = (cx, cy, z, r, col) => { c.beginPath(); for (let i = 0; i <= 32; i++) { const a = i / 32 * Math.PI * 2, q = P(cx + r * Math.cos(a), cy + r * Math.sin(a), z); i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); } c.fillStyle = col; c.fill(); c.strokeStyle = OL; c.lineWidth = 2; c.stroke(); };
+      // side wings and the base
+      box(c, P, 0.08, 0.2, 30, 0.42, 0.6, 3, "#7d878c"); box(c, P, 1.5, 0.2, 30, 0.42, 0.6, 3, "#7d878c");
+      box(c, P, 0.45, 0.12, 30, 1.1, 0.78, 5, "#4a5257");
+      // round turntable with the blade slot and an angle scale
+      disc(1.0, 0.52, 35, 0.4, "#aeb8bd");
+      { const a = P(1.0, 0.3, 35), b = P(1.0, 0.92, 35); c.strokeStyle = "#2a2f33"; c.lineWidth = 2.5; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+      for (let i = -3; i <= 3; i++) { const t = i * 0.22, q = P(1.0 + 0.36 * Math.sin(t), 0.52 + 0.36 * Math.cos(t), 35), r = P(1.0 + 0.4 * Math.sin(t), 0.52 + 0.4 * Math.cos(t), 35); c.strokeStyle = "#2a2f33"; c.lineWidth = 1; c.beginPath(); c.moveTo(q[0], q[1]); c.lineTo(r[0], r[1]); c.stroke(); }
+      box(c, P, 0.93, 0.9, 30, 0.14, 0.14, 6, "#e0b13a"); // the angle lock knob in front
+      // fence: two steel plates at the back, a gap for the blade
+      box(c, P, 0.3, 0.16, 35, 0.6, 0.07, 9, "#c9d1d5"); box(c, P, 1.1, 0.16, 35, 0.6, 0.07, 9, "#c9d1d5");
+      // pivot post at the back
+      box(c, P, 0.92, 0.0, 35, 0.16, 0.14, 24, "#3b4247");
+      // the arm reaches forward from the post
+      box(c, P, 0.94, 0.04, 56, 0.12, 0.34, 7, "#3b4247");
+      // blade: steel disc with teeth, the top half under a red guard
+      yz(1.0, 0.5, 50, () => {
+        c.fillStyle = "#e4e9ec"; c.beginPath();
+        for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, r = i % 2 ? 15 : 17.5; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+        c.closePath(); c.fill(); c.strokeStyle = OL; c.lineWidth = 1.6; c.stroke();
+        c.strokeStyle = "#b5bec3"; c.lineWidth = 1; c.beginPath(); c.arc(0, 0, 10, 0, 7); c.stroke();
+        c.fillStyle = "#59636a"; c.beginPath(); c.arc(0, 0, 3, 0, 7); c.fill();
+        // clear lower guard
+        c.fillStyle = "rgba(190,230,255,.35)"; c.beginPath(); c.arc(0, 0, 19, 0.15, Math.PI - 0.15); c.closePath(); c.fill();
+        // red upper guard
+        c.fillStyle = "#d9483b"; c.beginPath(); c.arc(0, 0, 20, Math.PI, Math.PI * 2); c.lineTo(20, 2); c.lineTo(-20, 2); c.closePath(); c.fill(); c.strokeStyle = OL; c.lineWidth = 2.2; c.stroke();
+        c.fillStyle = "#b8362b"; c.beginPath(); c.arc(0, 0, 20, Math.PI * 1.55, Math.PI * 2); c.lineTo(20, 2); c.lineTo(5, 2); c.closePath(); c.fill();
+      });
+      // motor on the right side of the blade, with a round vented end cap
+      box(c, P, 1.04, 0.36, 43, 0.3, 0.28, 15, "#d9483b");
+      yz(1.34, 0.5, 50, () => {
+        c.fillStyle = "#3b4247"; c.beginPath(); c.arc(0, 0, 8.5, 0, 7); c.fill(); c.strokeStyle = OL; c.lineWidth = 2; c.stroke();
+        c.strokeStyle = "#8a959b"; c.lineWidth = 1.2; for (const k of [-4, 0, 4]) { c.beginPath(); c.moveTo(k - 2, -5); c.lineTo(k - 2, 5); c.stroke(); }
+      });
+      // D handle on top with a trigger
+      yz(1.0, 0.5, 50, () => {
+        c.lineCap = "round"; c.lineJoin = "round";
+        const path = () => { c.beginPath(); c.moveTo(-2, -19); c.lineTo(4, -31); c.lineTo(20, -30); c.lineTo(22, -18); };
+        path(); c.strokeStyle = OL; c.lineWidth = 8; c.stroke();
+        path(); c.strokeStyle = "#2b2b2b"; c.lineWidth = 5; c.stroke();
+        c.fillStyle = "#e0b13a"; c.fillRect(10, -29, 5, 4);
+      });
+      if (v === "S") { box(c, P, 0.14, 0.18, 33, 0.14, 0.24, 10, "#d9483b"); box(c, P, 0.14, 0.16, 43, 0.14, 0.04, 2, "#e0b13a"); }
     }),
     assembly: (v) => I.sprite("assembly" + v, 2, 2, 60, (c, P) => {
       bench(c, P, 2, 2, 30, "#8a6440");
