@@ -1766,9 +1766,11 @@
 
   function drawOverlays() {
     const near = shopOn() && !layoutGame ? players.map(pl => as(pl, nearStation)) : [];
+    // a station's name shows only as a player walks up to it (and over the helper arrow)
     if (shopOn()) for (const k in ST) {
       if (!owned(k)) continue; const s = ST[k], p = I.toScreen(s.x + s.w, s.y + s.d, 0);
       const tp = players.find(pl => pl.push.k === k), fill = tp ? (tp.push.hold ? Math.min(1, tp.push.t / HOLD_T) : 1) : near.includes(k) ? 0 : -1;
+      if (!tp && !near.includes(k) && !players.some(pl => rectDist(pl.x, pl.y, s) < TAG_NEAR)) continue;
       nameTag(ST[k].label || tool(k).name, p[0] - 4, p[1] - 4, fill);
     }
     for (const k of PROC) {
@@ -1810,7 +1812,9 @@
     gs.forEach((g, i) => {
       if (!g) return;
       const two = twoOn() && gs[0] === gs[1], p = stPos(g, ST[g].top + 70); p[0] += two ? (i ? 13 : -13) : 0; p[1] = Math.max(p[1], 66 / cam.z + cam.y);
-      const b = Math.sin(clock * 6 + i) * 5; ctx.fillStyle = P_COL[i]; ctx.strokeStyle = "#6b4a2f"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p[0] - 12, p[1] - 14 + b); ctx.lineTo(p[0] + 12, p[1] - 14 + b); ctx.lineTo(p[0], p[1] + 2 + b); ctx.closePath(); ctx.stroke(); ctx.fill();
+      const b = Math.sin(clock * 6 + i) * 5;
+      if (!(two && i) && rectDist(players[i].x, players[i].y, ST[g]) >= TAG_NEAR) nameTag(ST[g].label || as(players[i], () => tool(g).name), p[0], p[1] - 20 + b, -1);
+      ctx.fillStyle = P_COL[i]; ctx.strokeStyle = "#6b4a2f"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p[0] - 12, p[1] - 14 + b); ctx.lineTo(p[0] + 12, p[1] - 14 + b); ctx.lineTo(p[0], p[1] + 2 + b); ctx.closePath(); ctx.stroke(); ctx.fill();
     });
   }
   function ring(x, y, f, col) {
@@ -1852,6 +1856,7 @@
     ctx.beginPath(); ctx.arc(x, y + b, 9, 0, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#6b4a2f"; ctx.fillRect(x - 4, y - 3 + b, 8, 7);
   }
+  const TAG_NEAR = 1.6; // tiles: how close you walk before a station's name shows
   function nameTag(t, x, y, on) {
     ctx.font = "800 11px Nunito, sans-serif"; const w = ctx.measureText(t).width + 10;
     ctx.fillStyle = on >= 0 ? "#ffd166" : "rgba(255,247,230,.85)"; A.rr(ctx, x - w / 2, y - 12, w, 16, 6);
