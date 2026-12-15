@@ -158,6 +158,28 @@
     if (pull > 0.2) { ctx.strokeStyle = "#555"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-6 - pull * 10, 0); ctx.lineTo(30, 0); ctx.stroke(); }
     ctx.restore();
   }
+  // Spike barricade (cheval de frise): a log lying across the road with pairs of sharpened stakes through it in an X.
+  // ax "x": the log runs along x (across a road that runs along y); "y": the other way. bucket p: a stake hangs loose.
+  function spikes(species, bucket, ax) {
+    return I.sprite("spk" + species + bucket + ax, 1.6, 1.6, 64, (c, P) => {
+      const col = A.SPEC[species], m = 0.8;
+      const Q = (u, v, z) => ax === "x" ? P(u, v, z) : P(v, u, z); // u along the log, v across it
+      c.lineCap = "round";
+      const rod = (a, b, w, fill) => { c.strokeStyle = OL; c.lineWidth = w + 3; c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); c.strokeStyle = fill; c.lineWidth = w; c.stroke(); };
+      const stake = (u, back) => {
+        const lean = bucket === "p" && u > 1.1 ? 0.25 : 0;
+        const a = Q(u, back ? m - 0.5 : m + 0.5, 0), b = Q(u + lean, back ? m + 0.42 : m - 0.42, 40);
+        rod(a, b, 4.5, sh(col, back ? -0.3 : -0.05));
+        // the sharpened tip: a pale point
+        const t = Q(u + lean, back ? m + 0.52 : m - 0.52, 46); rod(b, t, 3, "#f3e2c0");
+      };
+      // the log, then the stakes leaning back, then the ones leaning forward (so each X shows)
+      rod(Q(0.1, m, 20), Q(1.5, m, 20), 9, sh(col, -0.1));
+      for (const u of [0.25, 0.75, 1.25]) stake(u, true);
+      const e = Q(1.5, m, 20); c.fillStyle = sh(col, 0.15); c.strokeStyle = OL; c.lineWidth = 2; c.beginPath(); c.ellipse(e[0], e[1], 5, 4.5, 0, 0, 7); c.fill(); c.stroke();
+      for (const u of [0.25, 0.75, 1.25]) stake(u, false);
+    });
+  }
   // A tower pad outside the wall (corners of the fort)
   const pad = () => I.sprite("pad", 2, 2, 30, (c, P) => {
     box(c, P, 0, 0, 0, 2, 2, 14, "#a39684");
@@ -165,5 +187,5 @@
     for (let i = 1; i < 4; i++) box(c, P, 0, i * 0.5, 14, 0.3, 0.3, 8, "#a39684");
   });
 
-  Object.assign(A, { gate, decoy, ballistaBase, ballistaTop, pad });
+  Object.assign(A, { gate, decoy, ballistaBase, ballistaTop, pad, spikes });
 })();

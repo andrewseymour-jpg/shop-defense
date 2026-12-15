@@ -73,7 +73,9 @@
     decoy: { name: "Decoy", short: "Decoy", boards: 2, round: 2, where: "field", parts: { S: 2 } },
     gate: { name: "Fort gate", short: "Gate", boards: 4, round: 2, where: "gap", parts: { D: 2, M: 1 } },
     catapult: { name: "Catapult", short: "Catapult", boards: 4, round: 2, where: "tower", parts: { S: 1, D: 1 } },
-    ballista: { name: "Ballista", short: "Ballista", boards: 3, round: 3, where: "tower", parts: { D: 2, M: 1 } }
+    ballista: { name: "Ballista", short: "Ballista", boards: 3, round: 3, where: "tower", parts: { D: 2, M: 1 } },
+    // a log with sharpened stakes through drilled holes, set across the road: raiders slow down climbing through it
+    spikes: { name: "Spike barricade", short: "Spikes", boards: 3, round: 2, where: "road", parts: { D: 2 } }
   };
   const PART_WORD = { S: "curve", D: "holes", M: "routed" };
 

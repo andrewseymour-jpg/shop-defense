@@ -37,6 +37,10 @@
   // Range (tiles from the middle of the pad): catapults reach far but load slowly; ballistas are short and quick
   const towerRange = c => (c.kind === "ballista" ? 3.2 : 4.6) + 0.4 * ((c.lv || 1) - 1) + (c.q || 0) / 200;
   const DECOY_X = 12.25;
+  // Spike barricade spots on the road (ax: the way the log lies, across the road). The near-side one only
+  // when the near road reaches it (a gap at y 7 or lower).
+  const ROAD_SPOTS = [{ x: 18.2, y: 1, ax: "x" }, { x: 18.2, y: 4.5, ax: "x" }, { x: 18.2, y: 7.6, ax: "x" }, { x: 16.6, y: 9, ax: "y" }, { x: 13.2, y: 7, ax: "x" }];
+  const roadSpotOpen = i => i < 4 || laneSlots().some(s => s.i * 2 + 1 < 6.5);
   // enemies hit harder as the levels go up (less than their health grows)
   const dmgK = () => Math.sqrt(SG.hpScale(G.level, G.wave));
   const ROAD_SP = 1.35; // the road is long: everyone walks a bit faster than they used to
@@ -50,7 +54,7 @@
     has(id) { return this.upgrades.includes(id); }
   };
   function freshSlots() { return [0, 1, 2, 3, 4].map(i => ({ i, gap: false, layers: [], post: null })); }
-  let fortView = null, info = null, kept = [], sellAsk = null, craters = [], midPlace = false, wadeTip = false, made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [];
+  let fortView = null, info = null, kept = [], sellAsk = null, craters = [], midPlace = false, wadeTip = false, made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [], spikes = [];
   let cfg = null, placeSel = 0, endNote = null;
   let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
   let player, players = [], stations, coopStash = null, remote = null, guest = null, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
@@ -71,11 +75,11 @@
     } catch (e) { return false; }
   }
   // The fort lasts: walls, posts, gates, decoys and towers stay up across waves and levels (and saves) until broken
-  const fortData = () => ({ slots: slots.map(x => ({ i: x.i, layers: x.layers, post: x.post })), cats, decoys, kept });
+  const fortData = () => ({ slots: slots.map(x => ({ i: x.i, layers: x.layers, post: x.post })), cats, decoys, spikes, kept });
   function fortIn(f) {
     if (!f || !f.slots) return;
     slots = freshSlots(); f.slots.forEach(x => { const t = slots[x.i]; if (t) { t.layers = x.layers || []; t.post = x.post || null; } });
-    cats = (f.cats || []).map(c => Object.assign({ lv: 1 }, c)); decoys = f.decoys || []; kept = f.kept || [];
+    cats = (f.cats || []).map(c => Object.assign({ lv: 1 }, c)); decoys = f.decoys || []; spikes = f.spikes || []; kept = f.kept || [];
   }
   // Quick game: endless waves from a chosen level. The Career's own level and wave wait in careerStash
   // (and are what gets saved), so a quick game never moves the Career on. Playing with a friend is always a quick game.
@@ -83,7 +87,7 @@
   function enterQuick(l) {
     if (!careerStash) careerStash = { level: G.level, wave: G.wave, lvl: G.lvl, fort: JSON.parse(JSON.stringify(fortData())) };
     G.level = l || 1; G.wave = 1; G.lvl = { stars: [], q: [] };
-    slots = freshSlots(); cats = []; decoys = []; yard = []; kept = [];
+    slots = freshSlots(); cats = []; decoys = []; spikes = []; yard = []; kept = [];
   }
   function saveData() {
     const d = { round: G.round, level: G.level, wave: G.wave, lvl: G.lvl, coins: G.coins, upgrades: G.upgrades, seen: G.seen, best: G.best, mastery: G.mastery, stats: G.stats, badges: G.badges, looks: G.looks, days: G.days, daily: G.daily };
@@ -220,7 +224,7 @@
   function newGame() {
     stations = {}; for (const k in ST) stations[k] = { board: null, queue: [], out: [], work: 0, done: false, stall: 0, cd: 0, dust: 0 };
     players = [makePlayer(0)]; player = players[0];
-    slots = freshSlots(); cats = []; yard = []; kept = []; lumber = []; pile = []; drying = []; decoys = [];
+    slots = freshSlots(); cats = []; yard = []; kept = []; lumber = []; pile = []; drying = []; decoys = []; spikes = [];
   }
   // the store stocks a tool once its station is in the shop (for the wave about to start)
   SD.stockOk = u => !u.st || !ST[u.st] || open(u.st);
@@ -251,7 +255,7 @@
     if (G.level === 1 && G.wave === 1 && firstBoard && !retry) { player.carry = new SD.Board({}); firstBoard = false; }
     roundStats = { stopped: 0, broke: 0, clean: 0, close: 0, early: 0, patched: 0, power: false, t0: performance.now(), gear: false };
     roundStartCoins = G.coins;
-    snapshot = JSON.stringify({ slots, cats: cats.map(c => ({ ...c })), yard, decoys, kept });
+    snapshot = JSON.stringify({ slots, cats: cats.map(c => ({ ...c })), yard, decoys, spikes, kept });
     if (!SD.RECIPES[recipe] || !recipeOpen(recipe)) recipe = "wall";
     bg = null;
     SD.OPEN = openSteps();
@@ -346,7 +350,7 @@
   }
   // Teacher tools (pause menu, unlocked with the class code and teacher password): for testing and demos
   function jumpTo(l, w) {
-    if (l !== G.level) { slots = freshSlots(); cats = []; decoys = []; G.lvl = { stars: [], q: [] }; }
+    if (l !== G.level) { slots = freshSlots(); cats = []; decoys = []; spikes = []; G.lvl = { stars: [], q: [] }; }
     G.level = Math.max(1, l); G.wave = Math.max(1, w);
     raiders = []; spawnQ = []; rocks = []; yard = []; placeQ = []; assembling = null; layoutGame = null;
     save(); startBuild(false);
@@ -903,6 +907,7 @@
       if (c && (c.kind !== def.type || (c.lv || 1) >= 3)) return;
       const p = I.toScreen(T.x + 0.9, T.y + 0.9, 20); out.push({ kind: "tower", spot: i, x: p[0], y: p[1], up: c ? (c.lv || 1) + 1 : 0 });
     });
+    if (w === "road") ROAD_SPOTS.forEach((R, i) => { if (roadSpotOpen(i) && !spikes.some(k => k.spot === i)) { const p = I.toScreen(R.x, R.y, 10); out.push({ kind: "road", spot: i, x: p[0], y: p[1] }); } });
     if (w === "field") for (const s of laneSlots()) if (!decoys.some(d => d.slot === s.i)) { const p = I.toScreen(DECOY_X, s.i * 2 + 1, 10); out.push({ kind: "field", s, x: p[0], y: p[1] }); }
     return out;
   }
@@ -936,6 +941,11 @@
       else cats.push({ kind: def.type, spot: t.spot, q: def.str, lv: 1, species: def.species, t: 0, arm: 0, ang: Math.PI, pull: 0, faults: def.faults });
       return TOWERS[t.spot];
     }
+    if (t.kind === "road") {
+      const hp = hpFor(def) * 0.8;
+      spikes.push({ spot: t.spot, hp, max: hp, str: def.str, species: def.species, bucket: bucketOf(def.str), faults: def.faults });
+      return ROAD_SPOTS[t.spot];
+    }
     if (t.kind === "field") {
       const hp = hpFor(def) * 0.7;
       decoys.push({ slot: t.s.i, hp, max: hp, species: def.species, bucket: bucketOf(def.str), faults: def.faults, fastFault: def.fastFault });
@@ -954,6 +964,8 @@
   function autoPlace(def) {
     const ts = targets(def);
     if (!ts.length) return null;
+    // spikes: where the most towers can reach (enemies slowed in range)
+    if (ts[0].kind === "road") { const n = i => cats.filter(c => Math.hypot(ROAD_SPOTS[i].x - TOWERS[c.spot].x - 0.9, ROAD_SPOTS[i].y - TOWERS[c.spot].y - 0.9) < towerRange(c)).length; ts.sort((a, b) => n(b.spot) - n(a.spot)); }
     // towers: empty spots first, then the one that sees the most road
     if (ts[0].kind === "tower") { const R = towerRange({ kind: def.type, lv: 1, q: def.str }); ts.sort((a, b) => a.up - b.up || cover(b.spot, R) - cover(a.spot, R)); }
     if (ts[0].kind === "gap") ts.sort((a, b) => def.type === "post" ? b.s.layers.length - a.s.layers.length : a.s.layers.length - b.s.layers.length);
@@ -985,7 +997,7 @@
     ctx.fillStyle = "#3c8dd6"; A.rr(ctx, ...FORT_BACK, 10); label("Back to store (Esc)", FORT_BACK[0] + 100, FORT_BACK[1] + 24, "#fff", 16);
     ctx.fillStyle = "rgba(40,26,14,.78)"; ctx.fillRect(0, 510, W, 30);
     ctx.textAlign = "center"; ctx.font = "800 13px Nunito"; ctx.fillStyle = "#fff7e6";
-    ctx.fillText("Click a wall, tower or decoy to see how strong it is. Drag to look around.", W / 2, 530);
+    ctx.fillText("Click a defense to see how strong it is. Drag to look around.", W / 2, 530);
   }
   // Click a defense to see its health or level (any time but the start screen; towers only in View fort, else they offer a sale)
   const pct = o => Math.max(0, Math.round(100 * o.hp / o.max));
@@ -999,6 +1011,7 @@
         { text: cat ? "Slow, far. Good on shields, rams" : "Quick, short. Good on big raiders" },
         { text: lv < 3 ? "Add a " + name.toLowerCase() + " here: Level " + (lv + 1) : cat ? "Top level: rocks leave craters" : "Top level: bolts hit two" }] };
     } }
+    for (const k of spikes) { const R = ROAD_SPOTS[k.spot]; if (near(I.toScreen(R.x, R.y, 14), 34)) return { mx, my, t: 0, title: "Spike barricade", lines: [{ text: "Health " + pct(k) + "%", bar: k.hp / k.max }, { text: "Slows raiders. Rams crush it" }] }; }
     for (const d of decoys) if (near(I.toScreen(DECOY_X, d.slot * 2 + 1, 20), 34)) return { mx, my, t: 0, title: "Decoy", lines: [{ text: "Health " + pct(d) + "%", bar: d.hp / d.max }] };
     for (const sl of slots) {
       if (!sl.gap || !near(I.toScreen(10.2, sl.i * 2 + 1, 24), 40)) continue;
@@ -1259,6 +1272,21 @@
     return x < arm ? "armour" : x < arm + heal ? "heal" : null;
   }
   const armourOf = () => 0.2 * dmgK();
+  // Spike barricade: foot raiders slow down and get hurt climbing through; machines roll over it and crush it
+  const SPIKE_SLOW = 0.4;
+  const spikeAt = r => spikes.find(k => { const R = ROAD_SPOTS[k.spot]; return Math.abs(r.x - R.x) < (R.ax === "x" ? 0.75 : 0.45) && Math.abs(r.y - R.y) < (R.ax === "x" ? 0.45 : 0.75); }) || null;
+  function spikeHit(k, r, d, machine, dt) {
+    k.hp -= (machine ? 30 : d.dmg * 0.5 * dmgK()) * dt;
+    if (!machine) { r.hp -= 0.15 * (k.str || 70) / 80 * dt; r.since = 0; if (r.hp <= 0 && active(r)) { r.state = "flee"; r.flee = true; r.dizzy = 1.5; stopRaider(r, true); } }
+    if (Math.random() < dt * 2) { const p = I.toScreen(r.x, r.y, 14); FX.emit("chip", p[0], p[1], 1); }
+    if (k.hp <= 0) breakSpikes(k);
+  }
+  function breakSpikes(k) {
+    if (!spikes.includes(k)) return;
+    spikes.splice(spikes.indexOf(k), 1);
+    const R = ROAD_SPOTS[k.spot], p = I.toScreen(R.x, R.y, 20);
+    FX.emit("plank", p[0], p[1], 4); FX.emit("chip", p[0], p[1], 8); S.crack(); FX.float("Spikes down", p[0], p[1] - 30, "#fff", 16);
+  }
   // walk toward a corner; true once there. faceR: walking right on screen (the drawing is flipped)
   function stepTo(r, pt, sp) {
     const dx = pt[0] - r.x, dy = pt[1] - r.y, l = Math.hypot(dx, dy);
@@ -1296,7 +1324,9 @@
       }
     }
     for (let i = raiders.length - 1; i >= 0; i--) {
-      const r = raiders[i], s = slots[r.slot], d = E[r.type], sp = d.sp * ROAD_SP * (cfg.pace || 1) * SG.slowAt(cfg.scen, r.x) * (craters.some(c => Math.hypot(c.x - r.x, c.y - r.y) < 0.85) ? 0.5 : 1) * dt;
+      const r = raiders[i], s = slots[r.slot], d = E[r.type], spk = r.state === "walk" ? spikeAt(r) : null, machine = ["ram", "siege", "ecat"].includes(r.type);
+      if (spk) spikeHit(spk, r, d, machine, dt);
+      const sp = (spk && !machine ? SPIKE_SLOW : 1) * d.sp * ROAD_SP * (cfg.pace || 1) * SG.slowAt(cfg.scen, r.x) * (craters.some(c => Math.hypot(c.x - r.x, c.y - r.y) < 0.85) ? 0.5 : 1) * dt;
       if (!wadeTip && SG.slowAt(cfg.scen, r.x) < 1) { wadeTip = true; const q = I.toScreen(r.x, r.y, 50); FX.float(cfg.scen.moat ? "Slowed in the moat!" : "Slowed in the river!", q[0], q[1], "#bfe6ff", 18); }
       r.dizzy = Math.max(0, r.dizzy - dt); r.since = (r.since || 0) + dt;
       if (r.trait === "heal" && r.since > 1.5 && active(r) && r.hp < r.max) r.hp = Math.min(r.max, r.hp + r.max * 0.15 * dt);
@@ -1503,7 +1533,7 @@
     if (!lost) { FX.confetti(goal && goal.pass ? 120 : stars === 3 ? 70 : 35); S[goal && goal.pass ? "fanfare" : "cheer"](); }
     const daily = SD.Hook.daily(), dl = daily && { text: daily.text, n: Math.min(G.daily.n, daily.n), of: daily.n, done: G.daily.done, coins: SD.Hook.DAILY_COINS };
     setTimeout(() => SD.UI.summary({ title: title || (lost ? "They got in!" : levelName() + ", Wave " + (G.level > 5 ? G.wave - 1 : G.wave === 1 ? SG.WAVES_PER_LEVEL : G.wave - 1) + " held!"), lost, stars, lines, note, goal, daily: dl }, () => {
-      if (lost) { const sn = JSON.parse(snapshot); slots = sn.slots; cats = sn.cats; yard = sn.yard; decoys = sn.decoys; kept = sn.kept || []; startBuild(true); return; }
+      if (lost) { const sn = JSON.parse(snapshot); slots = sn.slots; cats = sn.cats; yard = sn.yard; decoys = sn.decoys; spikes = sn.spikes || []; kept = sn.kept || []; startBuild(true); return; }
       phase = "shop";
       SD.UI.shop(G, () => startBuild(false));
     }), 700);
@@ -1570,6 +1600,7 @@
     }
     TOWERS.forEach(T => { if (T.out) items.push({ key: T.x + T.y + 0.5, draw: () => I.drawSprite(ctx, A.pad(), T.x, T.y, 0) }); });
     cats.forEach(c => { const T = TOWERS[c.spot]; items.push({ key: T.x + T.y + 1.8, draw: () => drawCat(c) }); });
+    spikes.forEach(k => { const R = ROAD_SPOTS[k.spot]; items.push({ key: R.x + R.y - 0.3, draw: () => drawSpikes(k) }); });
     decoys.forEach(d => items.push({ key: DECOY_X + d.slot * 2 + 1, draw: () => drawDecoy(d) }));
     players.forEach(pl => items.push({ key: pl.x + pl.y, draw: () => drawPlayer(pl) }));
     // the drawings face left (or right when fleeing); flip one that walks the other way along the road
@@ -1638,6 +1669,11 @@
       ctx.fillStyle = L.hp / L.max > 0.5 ? "#5cd16a" : L.hp / L.max > 0.25 ? "#f2b632" : "#ff6b5b";
       ctx.fillRect(p[0] - 16, p[1], 32 * Math.max(0, L.hp / L.max), 5);
     }
+  }
+  function drawSpikes(k) {
+    const R = ROAD_SPOTS[k.spot];
+    I.drawSprite(ctx, A.spikes(k.species, k.bucket, R.ax), R.x - 0.8, R.y - 0.8, 0);
+    if (phase === "defend" && k.hp < k.max) { const p = I.toScreen(R.x, R.y, 56); bar(p[0], p[1], k.hp / k.max); }
   }
   function drawDecoy(d) {
     I.drawSprite(ctx, A.decoy(d.species, d.bucket), DECOY_X - 0.5, d.slot * 2 + 0.5, 0);
@@ -1833,20 +1869,20 @@
     }
   }
 
-  const RW = 52, RX = 540, BAR_Y = 5, BAR_H = 36, MENU_X = 908, FULL_X = 862, LB_X = 414, LB_W = 118;
+  const RW = 46, RX = 540, BAR_Y = 5, BAR_H = 36, MENU_X = 908, FULL_X = 862, LB_X = 414, LB_W = 118;
   // Build choices: small picture tiles in the header (keys 1 to 6 or click). The chosen one is gold; its name and
   // boards show at assembly. Pointing at a tile shows its name and boards underneath.
   let hover = null;
-  const recipeAt = (mx, my) => my >= BAR_Y && my <= BAR_Y + BAR_H && mx >= RX && mx < RX + 6 * RW ? Object.keys(SD.RECIPES)[Math.floor((mx - RX) / RW)] || null : null;
+  const recipeAt = (mx, my) => my >= BAR_Y && my <= BAR_Y + BAR_H && mx >= RX && mx < RX + Object.keys(SD.RECIPES).length * RW ? Object.keys(SD.RECIPES)[Math.floor((mx - RX) / RW)] || null : null;
   const recipeWords = R => R.parts ? R.boards + " boards, " + Object.entries(R.parts).map(([c, n]) => n + " " + SD.PART_WORD[c]).join(", ") : R.boards + " boards";
   function drawBuildBar() {
     const ids = Object.keys(SD.RECIPES);
     ids.forEach((id, i) => {
       const x = RX + i * RW, on = recipe === id, lock = !recipeOpen(id);
       ctx.fillStyle = lock ? "rgba(255,255,255,.06)" : on ? "#ffd166" : "rgba(255,255,255,.18)"; A.rr(ctx, x, BAR_Y, RW - 4, BAR_H, 8);
-      const spr = trayPic({ type: id, species: "pine", str: 90 }), k = Math.min(30 / spr.cv.width, 28 / spr.cv.height);
+      const spr = trayPic({ type: id, species: "pine", str: 90 }), k = Math.min(28 / spr.cv.width, 28 / spr.cv.height);
       ctx.globalAlpha = lock ? 0.28 : 1;
-      ctx.drawImage(spr.cv, x + 27 - spr.cv.width * k / 2, BAR_Y + 19 - spr.cv.height * k / 2, spr.cv.width * k, spr.cv.height * k);
+      ctx.drawImage(spr.cv, x + (RW - 4) / 2 + 3 - spr.cv.width * k / 2, BAR_Y + 19 - spr.cv.height * k / 2, spr.cv.width * k, spr.cv.height * k);
       ctx.globalAlpha = 1;
       ctx.font = "900 11px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = lock ? "rgba(255,255,255,.35)" : on ? "#3b2a1e" : "#fff"; ctx.fillText(String(i + 1), x + 5, BAR_Y + 13);
     });
@@ -1986,7 +2022,7 @@
   function trayPic(def) {
     const key = def.type + def.species + bucketOf(def.str);
     if (trayPics[key]) return trayPics[key];
-    const spr = def.type === "catapult" ? A.catapultBase(def.species) : def.type === "ballista" ? A.ballistaBase(def.species) : def.type === "decoy" ? A.decoy(def.species, bucketOf(def.str))
+    const spr = def.type === "catapult" ? A.catapultBase(def.species) : def.type === "ballista" ? A.ballistaBase(def.species) : def.type === "decoy" ? A.decoy(def.species, bucketOf(def.str)) : def.type === "spikes" ? A.spikes(def.species, bucketOf(def.str), "x")
       : def.type === "gate" ? A.gate(def.species, bucketOf(def.str), 0) : def.type === "post" ? A.brace(def.species) : A.wall(def.species, bucketOf(def.str), 0);
     return (trayPics[key] = spr);
   }
@@ -2097,7 +2133,7 @@
     ctx.drawImage(bg, -BGX, -BGY, bg.w, bg.h); SD.Scene.clockHands(ctx); drawWorld(); FX.draw(ctx); drawOverlays();
     ctx.restore();
     if (cfg.scen.rain && phase !== "shop") SG.rain(ctx, clock);
-    drawHud(); drawMini(); drawClose(); drawBanner(dt);
+    drawMini(); drawHud(); drawClose(); drawBanner(dt);
     if (fortView) drawFortView();
     drawInfo(dt); drawTouch(); drawHeld();
     if (sellAsk != null) drawSellBox(); // on top of the banner
@@ -2147,6 +2183,7 @@
     for (const T of TOWERS) dot(T.x + 0.9, T.y + 0.9, 2.6, "rgba(90,80,70,.8)");
     for (const c of cats) dot(TOWERS[c.spot].x + 0.9, TOWERS[c.spot].y + 0.9, 3.6, c.kind === "ballista" ? "#3c8dd6" : "#ffd166");
     for (const d of decoys) dot(DECOY_X, d.slot * 2 + 1, 2.4, "#c9a26a");
+    for (const k of spikes) dot(ROAD_SPOTS[k.spot].x, ROAD_SPOTS[k.spot].y, 2.6, "#8a5a30");
     for (const r of raiders) if (active(r)) dot(r.x, r.y, ["ram", "siege", "ecat"].includes(r.type) ? 3 : 2, "#ff3b2f");
     for (const pl of players) dot(pl.x, pl.y, 2.4, "#fff");
     // the part of the world on screen
@@ -2221,7 +2258,7 @@
     return {
       ph: phase, time, hearts, nx: phase === "defend" ? nextIn() : 0, recipe, bin, speed, level: G.level, wave: G.wave, coins: G.coins, up: G.upgrades, lumber: lumber.length, spawn: spawnQ.length,
       pl: players.map(p => ({ x: p.x, y: p.y, face: p.face, walk: p.walk, moving: p.moving, carry: plain(p.carry), tool: p.tool, gear: p.gear, look: p.look, hurt: p.hurt || 0 })),
-      st, pile: pile.map(plain), yard, kept, made: madeList(), slots, cats, decoys, placeQ, placeSel, raiders,
+      st, pile: pile.map(plain), yard, kept, made: madeList(), slots, cats, decoys, spikes, placeQ, placeSel, raiders,
       rocks: rocks.map(k => Object.assign({}, k, { target: null })), drying: drying.map(d => ({ b: plain(d.b), t: d.t })),
       asm: assembling && { recipe: assembling.recipe, work: assembling.work, dur: assembling.dur, blocked: assembling.blocked, boards: assembling.boards.map(plain), fast: assembling.fast.id },
       lay: layoutGame, mp: midPlace, cr: craters, bn: banner && { text: banner.text, sub: banner.sub }, close: closeNow && closeNow.kind, busy: SD.UI.busy(), fx: SD.Coop.takeFx()
@@ -2242,7 +2279,7 @@
       if (i === 0) Object.assign(p, { tx: q.x, ty: q.y, face: q.face, walk: q.walk, moving: q.moving });
     });
     for (const k in s.st) { const q = s.st[k]; Object.assign(stations[k], q, { board: revive(q.board), queue: q.queue.map(revive), out: q.out.map(revive) }); }
-    pile = s.pile.map(revive); yard = s.yard; kept = s.kept || []; guestMade = s.made || []; slots = s.slots; cats = s.cats; decoys = s.decoys; guestNext = s.nx || 0; placeQ = s.placeQ; placeSel = s.placeSel;
+    pile = s.pile.map(revive); yard = s.yard; kept = s.kept || []; guestMade = s.made || []; slots = s.slots; cats = s.cats; decoys = s.decoys; spikes = s.spikes || []; guestNext = s.nx || 0; placeQ = s.placeQ; placeSel = s.placeSel;
     const old = {}; raiders.forEach(r => { old[r.id] = r; });
     raiders = s.raiders.map(r => { const o = old[r.id]; r.tx = r.x; r.ty = r.y; if (o) { r.x = o.x; r.y = o.y; } return r; });
     rocks = s.rocks; drying = s.drying.map(d => ({ b: revive(d.b), t: d.t }));
@@ -2349,10 +2386,10 @@
     own: (...ids) => { ids.forEach(id => { if (!G.has(id)) G.upgrades.push(id); }); bg = null; },
     carry: (o, i) => { players[i || 0].carry = new SD.Board(o); },
     setRound: r => { G.level = r; G.wave = 1; startBuild(false); },
-    setLevel: (l, w) => { G.level = l; G.wave = w || 1; slots = freshSlots(); cats = []; decoys = []; startBuild(false); },
+    setLevel: (l, w) => { G.level = l; G.wave = w || 1; slots = freshSlots(); cats = []; decoys = []; spikes = []; startBuild(false); },
     sell: spot => { sellAsk = spot; sellTower(); }, askSell: spot => { sellAsk = spot; },
     placeAll: () => { autoPlaceAll(); raidNow(); }, kept: () => kept, targets: () => placeQ[placeSel] ? targets(placeQ[placeSel]) : [], placeClick,
     speed: n => { if (n) speed = n; return speed; },
-    defs: () => ({ slots, cats, decoys, pile: pile.length, raiders, hearts }), bgCanvas: () => bg, infoBtn: () => info && info.btn, sim: sec => { let n = 0; while (n < sec * 30 && phase === "defend") { updateDefend(1 / 30); n++; } return n / 30; }, repair: (i, dt) => { players[0].x = repairSpot(laneSlots()[i])[0]; players[0].y = repairSpot(laneSlots()[i])[1]; repairCheck(dt || 2); }
+    defs: () => ({ slots, cats, decoys, spikes, pile: pile.length, raiders, hearts }), bgCanvas: () => bg, infoBtn: () => info && info.btn, sim: sec => { let n = 0; while (n < sec * 30 && phase === "defend") { updateDefend(1 / 30); n++; } return n / 30; }, repair: (i, dt) => { players[0].x = repairSpot(laneSlots()[i])[0]; players[0].y = repairSpot(laneSlots()[i])[1]; repairCheck(dt || 2); }
   };
 })();
