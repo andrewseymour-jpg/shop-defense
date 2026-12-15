@@ -65,9 +65,10 @@
     for (let t = 0; t <= 1.001; t += 0.07) { const x = 192 + 480 * t + (r() - 0.5) * 30, y = 16 + 240 * t - 70 - r() * 40; list.push([x, y, 0.8 + r() * 0.35]); if (r() < 0.7) list.push([x + 20 + r() * 30, y - 50 - r() * 30, 0.8 + r() * 0.3]); }
     for (let t = 0; t <= 1.001; t += 0.09) { const x = 192 - 320 * t - 40 - r() * 30, y = 16 + 160 * t - 64 - r() * 30; list.push([x, y, 0.8 + r() * 0.35]); if (r() < 0.7) list.push([x - 40 - r() * 40, y - 30 - r() * 30, 0.8 + r() * 0.3]); }
     for (let i = 0; i < 16; i++) list.push([700 + r() * 270, -60 + r() * 230 + (r() * 60), 0.75 + r() * 0.35]); // beyond the fort, top right
+    for (let i = 0; i < 70; i++) list.push([980 + r() * 640, -120 + r() * 900, 0.75 + r() * 0.4]); // woods around the far end of the road
     for (const [x, y, k] of [[-250, 250, 1], [-170, 300, 0.8], [-262, 380, 1.1], [-120, 470, 0.9], [-230, 520, 0.85]]) list.push([x, y, k]);
     // keep the trees out of the fort's field
-    const inField = (x, y) => { const tx = ((x - 352) / 32 + (y - 96) / 16) / 2, ty = ((y - 96) / 16 - (x - 352) / 32) / 2; return (tx > 9.5 && ty > -7 && ty < 12.5) || (tx > 10 && tx < 11.9) || (tx > 13.9 && tx < 15.9); };
+    const inField = (x, y) => { const tx = ((x - 352) / 32 + (y - 96) / 16) / 2, ty = ((y - 96) / 16 - (x - 352) / 32) / 2; return (tx > 9.5 && tx < 31 && ty > -7.5 && ty < 14) || (tx > 10 && tx < 11.9) || (tx > 25.8 && tx < 27.8); };
     list.filter(([x, y]) => !inField(x, y + 10)).sort((a, b) => a[1] - b[1]).forEach(([x, y, k], i) => { const t = tree(Math.round(k * 10) / 10, i % 7); g.drawImage(t.cv, Math.round(x - t.ax), Math.round(y - t.ay), t.cv.w, t.cv.h); });
     for (const [x, y, k] of [[-60, 420, 1], [-200, 560, 0.9], [-280, 330, 1], [760, 210, 0.8]]) bush(g, x, y, k);
     for (const [x, y, k] of [[-20, 470, 1], [-150, 400, 0.8], [-260, 470, 1.2], [830, 120, 1], [940, 60, 0.8]]) rock(g, x, y, k);

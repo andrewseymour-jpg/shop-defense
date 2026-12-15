@@ -63,25 +63,25 @@
     ecat: { name: "Enemy catapults", hp: 2, sp: 0.9, dmg: 0, pat: 99, coins: 4, shots: 4, res: { rock: 2 } }
   };
   // Enemies get tougher as the levels go up, so the small ones still matter late on
-  const hpScale = (level, wave) => level <= 5 ? (n => 1 + 0.06 * n + 0.006 * n * n)(stageOf(level, wave) - 1) : 3 + 0.05 * wave;
+  const hpScale = (level, wave) => level <= 5 ? (n => 1 + 0.06 * n + 0.0075 * n * n)(stageOf(level, wave) - 1) : 3 + 0.05 * wave;
 
   // ---------- The road ----------
-  // Raiders come in at the top right, walk down the far side, cross at the bottom (the ford at Level 2),
-  // come back up the near side and turn off into their gap. Tower spots between the two sides see them twice.
-  const ROAD = { far: 18.2, near: 13.2, top: -4.5, bend: 9, half: 0.6 };
+  // A long winding road: in from the far right across the ford (the river at Level 2), down the far leg, back up,
+  // down again, then up the near leg, where each raider turns into its gap. The tower spots between the legs see two at once.
+  const ROAD = { half: 0.6, near: 13.2, legs: [24, 20.4, 16.8, 13.2], top: -3, bottom: 10, entry: 30.4,
+    corners: [[30.4, -4], [24, -4], [24, 10], [20.4, 10], [20.4, -3], [16.8, -3], [16.8, 10], [13.2, 10]] };
+  ROAD.ecatWp = ROAD.corners.length - 1; // enemy catapults stop on the last bend (heading for the near leg)
   // the corners a raider walks for its gap (j: a small offset so they don't all walk one line); then the lane straight to the wall
   function route(slot, j) {
     const y = slot * 2 + 1, a = j ? j[0] : 0, b = j ? j[1] : 0;
-    return [[ROAD.far + a, ROAD.top], [ROAD.far + a, ROAD.bend + b], [ROAD.near + a, ROAD.bend + b], [ROAD.near + a, y + b]];
+    return ROAD.corners.map(([x, yy]) => [x + a, yy + b]).concat([[ROAD.near + a, y + b]]);
   }
-  // the road as strips (x0, y0, x1, y1) for drawing and for checking a spot is clear of it
+  // the road as strips (x0, y0, x1, y1) for drawing and for the mini map
   function roadStrips(gapSlots) {
-    const h = ROAD.half, out = [
-      [ROAD.far - h, ROAD.top - 1, ROAD.far + h, ROAD.bend + h],
-      [ROAD.near - h, ROAD.bend - h, ROAD.far + h, ROAD.bend + h]
-    ];
+    const h = ROAD.half, out = [], C = ROAD.corners, seg = (a, b) => out.push([Math.min(a[0], b[0]) - h, Math.min(a[1], b[1]) - h, Math.max(a[0], b[0]) + h, Math.max(a[1], b[1]) + h]);
+    for (let k = 0; k < C.length - 1; k++) seg(C[k], C[k + 1]);
     const ys = gapSlots.map(i => i * 2 + 1);
-    if (ys.length) out.push([ROAD.near - h, Math.min(...ys) - h, ROAD.near + h, ROAD.bend + h]);
+    if (ys.length) seg(C[C.length - 1], [ROAD.near, Math.min(...ys)]);
     for (const y of ys) out.push([10.3, y - h, ROAD.near + h, y + h]);
     return out;
   }
@@ -90,7 +90,8 @@
   // Water bands (river, moat): muddy banks, deep water in the middle, reeds and lily pads. Baked into the background;
   // water() adds a few moving glints each frame so it reads as water, not a road.
   function rng(seed) { let v = seed >>> 0; return () => ((v = (v * 1664525 + 1013904223) >>> 0) / 4294967296); }
-  const BANDS = sc => [sc.river && [14.3, 15.5], sc.moat && [10.55, 11.45]].filter(Boolean);
+  // water: the river crosses the road where it comes in (the ford); the moat is right in front of the wall
+  const BANDS = sc => [sc.river && [26.2, 27.4], sc.moat && [10.55, 11.45]].filter(Boolean);
   function scenery(g, sc) {
     const P = (x, y) => I.toScreen(x, y, 0), Y0 = -9, Y1 = 19;
     for (const [x0, x1] of BANDS(sc)) {
@@ -140,7 +141,7 @@
     }
   }
   function slowAt(sc, x) {
-    if (sc.river && x > 14.3 && x < 15.5) return 0.45;
+    if (sc.river && x > 26.2 && x < 27.4) return 0.45;
     if (sc.moat && x > 10.55 && x < 11.45) return 0.35;
     return 1;
   }
@@ -277,5 +278,5 @@
     for (let i = 0; i < 3; i++) { const a = t * 6 + i * 2.1; ctx.beginPath(); ctx.arc(x + Math.cos(a) * 14, y + Math.sin(a) * 4, 3.5, 0, 7); ctx.fill(); ctx.stroke(); }
   }
 
-  SD.Siege = { SCEN, WAVES, GOAL, WAVES_PER_LEVEL, stageOf, ENEMY, hpScale, ROAD, route, roadStrips, scenOf, waveCfg, scenery, water, slowAt, rain, drawEnemy };
+  SD.Siege = { SCEN, WAVES, GOAL, WAVES_PER_LEVEL, stageOf, ENEMY, hpScale, ROAD, route, roadStrips, BANDS, scenOf, waveCfg, scenery, water, slowAt, rain, drawEnemy };
 })();

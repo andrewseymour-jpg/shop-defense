@@ -30,20 +30,22 @@
   const PROC = ["jointer", "planer", "rip", "layout", "cross", "curve", "drill", "router"];
   const PARTS = ["S", "D", "M"];
   const GAP_ORDER = [2, 0, 4, 1, 3];
-  // Tower pads beside the road (the first four keep their old numbers, so saved forts still load).
-  // 2, 4 and 5 sit between the far and near sides of the road: raiders pass them twice.
-  const TOWERS = [{ x: 10.4, y: -2.4, out: true }, { x: 13.0, y: -2.2, out: true }, { x: 15.6, y: 0.3, out: true }, { x: 10.4, y: 10.4, out: true },
-    { x: 15.6, y: 3.2, out: true }, { x: 15.6, y: 6.1, out: true }, { x: 12.5, y: 10.1, out: true }];
+  // Tower pads beside the road (0 and 3 keep their old places, so saved forts still load). The road snakes back and forth
+  // in four legs (x 24, 20.4, 16.8, 13.2): pads between two legs see raiders go by twice, the ones at the ends see the turns.
+  const TOWERS = [{ x: 10.4, y: -2.4 }, { x: 14.1, y: -2.0 }, { x: 14.1, y: 2.4 }, { x: 10.4, y: 10.4 }, { x: 14.1, y: 6.8 },
+    { x: 17.7, y: -2.0 }, { x: 17.7, y: 2.6 }, { x: 17.7, y: 7.2 }, { x: 21.3, y: -2.6 }, { x: 21.3, y: 2.0 }, { x: 21.3, y: 6.6 },
+    { x: 14.1, y: 11.0 }, { x: 21.3, y: 11.0 }, { x: 18.6, y: -5.6 }].map(T => ({ ...T, out: true }));
   // Range (tiles from the middle of the pad): catapults reach far but load slowly; ballistas are short and quick
   const towerRange = c => (c.kind === "ballista" ? 3.2 : 4.6) + 0.4 * ((c.lv || 1) - 1) + (c.q || 0) / 200;
   const DECOY_X = 12.25;
-  // Spike barricade spots on the road (ax: the way the log lies, across the road). The near-side one only
-  // when the near road reaches it (a gap at y 7 or lower).
-  const ROAD_SPOTS = [{ x: 18.2, y: 1, ax: "x" }, { x: 18.2, y: 4.5, ax: "x" }, { x: 18.2, y: 7.6, ax: "x" }, { x: 16.6, y: 9, ax: "y" }, { x: 13.2, y: 7, ax: "x" }];
-  const roadSpotOpen = i => i < 4 || laneSlots().some(s => s.i * 2 + 1 < 6.5);
+  // Spike barricade spots on the road (ax: the way the log lies, across the road). The one on the last leg (5) only
+  // when that leg reaches it (a gap at y 7 or lower).
+  const ROAD_SPOTS = [{ x: 24, y: 2, ax: "x" }, { x: 24, y: 7, ax: "x" }, { x: 20.4, y: 4, ax: "x" }, { x: 16.8, y: 2, ax: "x" }, { x: 16.8, y: 7, ax: "x" },
+    { x: 13.2, y: 7, ax: "x" }, { x: 18.6, y: -3, ax: "y" }, { x: 22.2, y: 10, ax: "y" }, { x: 15.0, y: 10, ax: "y" }];
+  const roadSpotOpen = i => i !== 5 || laneSlots().some(s => s.i * 2 + 1 < 6.5);
   // enemies hit harder as the levels go up (less than their health grows)
   const dmgK = () => Math.sqrt(SG.hpScale(G.level, G.wave));
-  const ROAD_SP = 1.35; // the road is long: everyone walks a bit faster than they used to
+  const ROAD_SP = 1.6; // the road is long: everyone walks faster than their ENEMY speed
   const CODE_ST = { J: "jointer", P: "planer", R: "rip", L: "layout", C: "cross", S: "curve", D: "drill", M: "router" };
   const SG = SD.Siege;
 
@@ -274,7 +276,7 @@
 
   // ---------- Background (drawn once per round) ----------
   // The world is bigger than the screen: the camera shows the whole shop while you build, the fort in a raid.
-  const BGX = 280, BGY = 140, BGR = 260, BGB = 230;
+  const BGX = 280, BGY = 140, BGR = 620, BGB = 280;
   function makeBg() {
     const [c, g] = I.canvas(W + BGX + BGR, H + BGY + BGB);
     g.translate(BGX, BGY);
@@ -283,8 +285,8 @@
     const P = (x, y) => I.toScreen(x, y, 0);
     const tile = (x, y, w, d, col) => I.poly(g, [P(x, y), P(x + w, y), P(x + w, y + d), P(x, y + d)], col);
     // the field outside the fort, and the dirt road the raiders walk: down the far side, across, up the near side, into the gaps
-    tile(10, -6, 10.5, 18, "#80cf5e");
-    SC.grass(g, [P(10, -6), P(20.5, -6), P(20.5, 12), P(10, 12)], 9, 700);
+    tile(10, -6.5, 20.5, 20, "#80cf5e");
+    SC.grass(g, [P(10, -6.5), P(30.5, -6.5), P(30.5, 13.5), P(10, 13.5)], 9, 1400);
     const strips = SG.roadStrips(laneSlots().map(s => s.i));
     for (const [x0, y0, x1, y1] of strips) tile(x0 - 0.06, y0 - 0.06, x1 - x0 + 0.12, y1 - y0 + 0.12, "#c99a5c");
     strips.forEach(([x0, y0, x1, y1], n) => {
@@ -918,7 +920,7 @@
       const rt = SG.route(s.i).concat([[10.8, s.i * 2 + 1]]);
       for (let k = 0; k < rt.length - 1; k++) {
         const [ax, ay] = rt[k], [bx, by] = rt[k + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) * 2);
-        for (let j = 0; j <= n; j++) { const x = ax + (bx - ax) * j / (n || 1), y = ay + (by - ay) * j / (n || 1); if (y > -1.5 && Math.hypot(x - cx, y - cy) < R) seen.add(Math.round(x * 2) + "," + Math.round(y * 2)); }
+        for (let j = 0; j <= n; j++) { const x = ax + (bx - ax) * j / (n || 1), y = ay + (by - ay) * j / (n || 1); if (x < 28 && Math.hypot(x - cx, y - cy) < R) seen.add(Math.round(x * 2) + "," + Math.round(y * 2)); }
       }
     }
     return seen.size;
@@ -1307,7 +1309,7 @@
     const E = SG.ENEMY;
     while (spawnQ.length && spawnQ[0].at <= defendT) {
       const q = spawnQ.shift(), d = E[q.type];
-      if (q.g > 0 && q.g !== lastGroup) { lastGroup = q.g; const p = I.toScreen(17, 5, 60); FX.float("More raiders!", p[0], p[1], "#ff8a7a", 20); S.bad(); }
+      if (q.g > 0 && q.g !== lastGroup) { lastGroup = q.g; const p = I.toScreen(22, 2, 60); FX.float("More raiders!", p[0], p[1], "#ff8a7a", 20); S.bad(); }
       // each one walks the road to its gap, a little off the middle line so they don't all walk single file
       const big = ["ram", "siege", "ecat"].includes(q.type), j = big ? [0, 0] : [(Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6], rt = SG.route(q.slot, j), hp = d.hp * (big ? Math.sqrt(SG.hpScale(G.level, G.wave)) : SG.hpScale(G.level, G.wave));
       const trait = big ? null : pickTrait();
@@ -1335,7 +1337,7 @@
         // along the road first (corner to corner), then straight down the lane to the wall
         if (r.rt && r.wp < r.rt.length) { stepTo(r, r.rt[r.wp], sp) && r.wp++; r.left = leftOf(r);
           // enemy catapults stop on the road across the bottom and throw rocks at the wall
-          if (r.type === "ecat" && r.wp === 2 && r.x <= SG.ROAD.near + 2.6) { r.state = "shoot"; r.t = 1.5; }
+          if (r.type === "ecat" && r.wp === SG.ROAD.ecatWp && r.x <= SG.ROAD.near + 2.6) { r.state = "shoot"; r.t = 1.5; }
           continue; }
         r.x -= sp; r.faceR = false; r.left = leftOf(r);
         // decoys draw the small raiders in
@@ -1392,7 +1394,7 @@
         const back = r.rt ? Math.min(r.wp, r.rt.length) - 1 : -1, sp2 = Math.max(sp, d.sp * dt) * 2.2;
         if (back >= 0) { if (stepTo(r, r.rt[back], sp2)) r.wp = back; }
         else { r.x += sp2; r.faceR = true; }
-        if (r.x > 19.5 || r.fleeT > 7) raiders.splice(i, 1);
+        if (r.x > SG.ROAD.entry - 1 || r.fleeT > 7) raiders.splice(i, 1);
       }
     }
     updateTowers(dt);
@@ -1421,7 +1423,7 @@
   // Catapults lob rocks (a little splash) far, but slowly; ballistas shoot quick, straight bolts at short range and go for the big threats.
   // Each only shoots what is inside its range (towerRange). Enemies take more or less from rocks and bolts (ENEMY res); runners dodge rocks.
   // TOWER_K sets how strong towers are overall: check with a node + Playwright run of SD.Game.sim() (see CLAUDE.md)
-  const TOWER_K = 0.6, CAT_DMG = 0.6 * TOWER_K, BOLT_DMG = 0.7 * TOWER_K; // raiders get tougher each wave (SG.hpScale): a few rocks or bolts each
+  const TOWER_K = 0.5, CAT_DMG = 0.72 * TOWER_K, BOLT_DMG = 0.7 * TOWER_K; // raiders get tougher each wave (SG.hpScale): a few rocks or bolts each
   function updateTowers(dt) {
     const pri = { siege: 5, ram: 4, ecat: 3, ladder: 2, big: 1, shield: 0, runner: 0, raider: 0 };
     for (const c of cats) {
@@ -2142,10 +2144,10 @@
   }
   // Camera: the whole shop while you build (and in the store), the fort for placing and the raid
   // During the raid the camera zooms out to show the shop and the fort together (RAID_CAM)
-  const SHOP_CAM = { x: -208, y: -96, z: 1 }, FORT_CAM = { x: 0, y: 0, z: 1 }, RAID_CAM = { x: -150, y: -82, z: 0.84 };
+  const SHOP_CAM = { x: -208, y: -96, z: 1 }, FORT_CAM = { x: 150, y: 40, z: 0.84 }, RAID_CAM = { x: -40, y: -60, z: 0.84 };
   const cam = SD.cam = { x: SHOP_CAM.x, y: SHOP_CAM.y, z: 1 };
   // While placing and during the raid, drag the map or scroll to look around (pan, kept inside PAN)
-  const pan = { x: 0, y: 0 }, PAN = { x0: -140, x1: 260, y0: -60, y1: 200 };
+  const pan = { x: 0, y: 0 }, PAN = { x0: -140, x1: 760, y0: -60, y1: 300 };
   let drag = null;
   const canPan = () => !!fortView || phase === "build" || phase === "place" || phase === "defend";
   const baseCam = () => phase === "place" || fortView ? FORT_CAM : phase === "defend" || midPlace ? RAID_CAM : SHOP_CAM;
@@ -2156,7 +2158,7 @@
     pan.x = Math.max(-BGX - b.x, Math.min(W + BGR - W / b.z - b.x, pan.x)); pan.y = Math.max(-BGY - b.y, Math.min(H + BGB - H / b.z - b.y, pan.y));
   }
   // ---------- Mini map (top right): the shop, the road, towers and enemies; click or drag it to move the view there ----------
-  const MM = [770, 52, 182, 100], MW = { x0: -170, y0: -20, x1: 1040, y1: 640 };
+  const MM = [742, 52, 210, 100], MW = { x0: -170, y0: -20, x1: 1520, y1: 785 };
   const mk = Math.min(MM[2] / (MW.x1 - MW.x0), MM[3] / (MW.y1 - MW.y0));
   const miniOn = () => canPan() && phase !== "title" && phase !== "summary" && !layoutGame;
   const toMini = (x, y) => [MM[0] + (x - MW.x0) * mk, MM[1] + (y - MW.y0) * mk];
@@ -2166,7 +2168,7 @@
     g.fillStyle = "#6cbd4c"; g.fillRect(0, 0, MM[2], MM[3]);
     const q = pts => { g.beginPath(); pts.forEach(([x, y], i) => { const p = I.toScreen(x, y, 0), a = (p[0] - MW.x0) * mk, b = (p[1] - MW.y0) * mk; i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); g.fill(); };
     const rect = (x0, y0, x1, y1) => q([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
-    for (const [x0, x1] of [cfg.scen.river && [14.3, 15.5], cfg.scen.moat && [10.55, 11.45]].filter(Boolean)) { g.fillStyle = "#3f9fd6"; rect(x0, -7, x1, 13); }
+    for (const [x0, x1] of SG.BANDS(cfg.scen)) { g.fillStyle = "#3f9fd6"; rect(x0, -7, x1, 13); }
     g.fillStyle = "#eec27f"; rect(X0, 0, 10, 10);
     g.fillStyle = "#7a5434"; rect(X0, -0.3, 10, 0); rect(X0 - 0.3, 0, X0, 10);
     g.fillStyle = "#e6b878"; for (const [x0, y0, x1, y1] of SG.roadStrips(laneSlots().map(s => s.i))) rect(x0, y0, x1, y1);
@@ -2390,6 +2392,6 @@
     sell: spot => { sellAsk = spot; sellTower(); }, askSell: spot => { sellAsk = spot; },
     placeAll: () => { autoPlaceAll(); raidNow(); }, kept: () => kept, targets: () => placeQ[placeSel] ? targets(placeQ[placeSel]) : [], placeClick,
     speed: n => { if (n) speed = n; return speed; },
-    defs: () => ({ slots, cats, decoys, spikes, pile: pile.length, raiders, hearts }), bgCanvas: () => bg, infoBtn: () => info && info.btn, sim: sec => { let n = 0; while (n < sec * 30 && phase === "defend") { updateDefend(1 / 30); n++; } return n / 30; }, repair: (i, dt) => { players[0].x = repairSpot(laneSlots()[i])[0]; players[0].y = repairSpot(laneSlots()[i])[1]; repairCheck(dt || 2); }
+    defs: () => ({ slots, cats, decoys, spikes, pile: pile.length, raiders, hearts, queued: spawnQ.length }), bgCanvas: () => bg, pads: () => TOWERS, infoBtn: () => info && info.btn, sim: sec => { let n = 0; while (n < sec * 30 && phase === "defend") { updateDefend(1 / 30); n++; } return n / 30; }, repair: (i, dt) => { players[0].x = repairSpot(laneSlots()[i])[0]; players[0].y = repairSpot(laneSlots()[i])[1]; repairCheck(dt || 2); }
   };
 })();
