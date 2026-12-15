@@ -5,8 +5,8 @@
   // Five levels, three waves each. After level 5: endless, the scenario changes every 10 waves.
   const SCEN = [
     { id: "camp", name: "Raider camp", note: "Raiders charge the walls." },
-    { id: "river", name: "River crossing", note: "The river slows them: more time to hit them. Rain wets the wood. Ladders: a braced post stops them.", rain: true, river: true },
-    { id: "moat", name: "The moat", note: "The moat slows them right at the wall. They bring catapults.", moat: true },
+    { id: "river", name: "River crossing", note: "The river slows them at the ford. Rain wets the wood. Runners are fast: rocks miss them. Ladders: a braced post stops them.", rain: true, river: true },
+    { id: "moat", name: "The moat", note: "The moat slows them at the wall. Shield raiders: bolts bounce off, so use rocks. They bring catapults.", moat: true },
     { id: "rams", name: "Battering rams", note: "Rams hit hard. Stop them early." },
     { id: "siege", name: "Full siege", note: "Everything at once. Siege towers!" }
   ];
@@ -14,10 +14,10 @@
   const WAVES = {
     // Level 1 starts slow: one wall, a few raiders, then a little more each wave
     1: [{ g: 1, l: 4, e: { raider: 2 } }, { g: 1, l: 5, e: { raider: 3 } }, { g: 2, l: 8, e: { raider: 4 } }],
-    2: [{ g: 2, l: 8, e: { raider: 4, ladder: 1 } }, { g: 3, l: 9, e: { raider: 5, ladder: 2 } }, { g: 3, l: 10, e: { raider: 6, ladder: 3, big: 1 } }],
-    3: [{ g: 3, l: 10, e: { raider: 6, ladder: 2 } }, { g: 3, l: 11, e: { raider: 6, ladder: 2, ecat: 1 } }, { g: 4, l: 12, e: { raider: 7, ladder: 3, big: 2, ecat: 1 } }],
-    4: [{ g: 4, l: 12, e: { raider: 6, big: 2, ram: 1 } }, { g: 4, l: 13, e: { raider: 7, big: 3, ram: 2 } }, { g: 5, l: 14, e: { raider: 8, big: 3, ram: 2, ladder: 2 } }],
-    5: [{ g: 5, l: 14, e: { raider: 8, big: 3, ladder: 3, ram: 1, siege: 1 } }, { g: 5, l: 15, e: { raider: 9, big: 3, ladder: 3, ram: 2, ecat: 1, siege: 1 } }, { g: 5, l: 16, e: { raider: 10, big: 4, ladder: 3, ram: 2, ecat: 2, siege: 2 } }]
+    2: [{ g: 2, l: 8, e: { raider: 4, ladder: 1 } }, { g: 3, l: 9, e: { raider: 4, runner: 1, ladder: 2 } }, { g: 3, l: 10, e: { raider: 5, runner: 1, ladder: 3, big: 1 } }],
+    3: [{ g: 3, l: 10, e: { raider: 5, shield: 1, ladder: 2 } }, { g: 3, l: 11, e: { raider: 5, shield: 1, runner: 1, ladder: 2, ecat: 1 } }, { g: 4, l: 12, e: { raider: 5, shield: 2, runner: 1, ladder: 3, big: 2, ecat: 1 } }],
+    4: [{ g: 4, l: 12, e: { raider: 5, shield: 2, runner: 1, big: 2, ram: 1 } }, { g: 4, l: 13, e: { raider: 5, shield: 2, runner: 2, big: 3, ram: 2 } }, { g: 5, l: 14, e: { raider: 6, shield: 2, runner: 2, big: 3, ram: 2, ladder: 2 } }],
+    5: [{ g: 5, l: 14, e: { raider: 6, shield: 2, runner: 2, big: 3, ladder: 3, ram: 1, siege: 1 } }, { g: 5, l: 15, e: { raider: 6, shield: 3, runner: 2, big: 3, ladder: 3, ram: 2, ecat: 1, siege: 1 } }, { g: 5, l: 16, e: { raider: 7, shield: 3, runner: 3, big: 4, ladder: 3, ram: 2, ecat: 2, siege: 2 } }]
   };
   // Level goal (placeholder numbers, to set after playtesting): average stars and average board quality over the level
   const GOAL = { stars: 2, quality: 60 };
@@ -51,14 +51,40 @@
 
   const ENEMY = {
     // many weak enemies: a catapult rock (CAT_DMG in game.js) takes 2 or 3 hits to stop a raider, and its splash is small. Raiders, big raiders and ladders (stopped by a gate
-    // or a braced post) crash into the wall once and are gone; dmg * pat * 0.4 is the hit
-    raider: { name: "Raiders", hp: 0.6, sp: 1.5, dmg: 3, pat: 4, coins: 1 },
-    big: { name: "Big raiders", hp: 1.2, sp: 1.05, dmg: 5.5, pat: 6, coins: 2 },
-    ladder: { name: "Ladders", hp: 0.6, sp: 1.3, dmg: 2, pat: 6, coins: 1, climb: 3.5 },
-    ram: { name: "Rams", hp: 3, sp: 0.7, dmg: 11, pat: 14, coins: 4 },
-    siege: { name: "Siege towers", hp: 4, sp: 0.5, dmg: 2.5, pat: 99, coins: 5 },
-    ecat: { name: "Enemy catapults", hp: 2, sp: 0.9, dmg: 0, pat: 99, coins: 4, stopX: 16, shots: 4 }
+    // or a braced post) crash into the wall once and are gone; dmg * pat * 0.4 is the hit.
+    // res: what a rock or a bolt does to them (1 = normal). dodge: extra chance a rock misses (fast ones).
+    raider: { name: "Raiders", hp: 0.6, sp: 1.5, dmg: 3, pat: 4, coins: 1, res: {} },
+    runner: { name: "Runners", hp: 0.45, sp: 2.5, dmg: 2, pat: 4, coins: 1, res: {}, dodge: 0.4, tip: "Fast: rocks miss them" },
+    shield: { name: "Shield raiders", hp: 0.8, sp: 1.2, dmg: 3, pat: 5, coins: 2, res: { bolt: 0.3 }, tip: "Bolts bounce off. Use rocks" },
+    big: { name: "Big raiders", hp: 1.2, sp: 1.05, dmg: 5.5, pat: 6, coins: 2, res: { rock: 0.8 } },
+    ladder: { name: "Ladders", hp: 0.6, sp: 1.3, dmg: 2, pat: 6, coins: 1, climb: 3.5, res: {} },
+    ram: { name: "Rams", hp: 3, sp: 0.7, dmg: 11, pat: 14, coins: 4, res: { rock: 2, bolt: 0.4 }, tip: "Bolts stick in the roof. Use rocks" },
+    siege: { name: "Siege towers", hp: 4, sp: 0.5, dmg: 2.5, pat: 99, coins: 5, res: { rock: 2, bolt: 0.3 } },
+    ecat: { name: "Enemy catapults", hp: 2, sp: 0.9, dmg: 0, pat: 99, coins: 4, shots: 4, res: { rock: 2 } }
   };
+  // Enemies get tougher as the levels go up, so the small ones still matter late on
+  const hpScale = (level, wave) => level <= 5 ? (n => 1 + 0.06 * n + 0.006 * n * n)(stageOf(level, wave) - 1) : 3 + 0.05 * wave;
+
+  // ---------- The road ----------
+  // Raiders come in at the top right, walk down the far side, cross at the bottom (the ford at Level 2),
+  // come back up the near side and turn off into their gap. Tower spots between the two sides see them twice.
+  const ROAD = { far: 18.2, near: 13.2, top: -4.5, bend: 9, half: 0.6 };
+  // the corners a raider walks for its gap (j: a small offset so they don't all walk one line); then the lane straight to the wall
+  function route(slot, j) {
+    const y = slot * 2 + 1, a = j ? j[0] : 0, b = j ? j[1] : 0;
+    return [[ROAD.far + a, ROAD.top], [ROAD.far + a, ROAD.bend + b], [ROAD.near + a, ROAD.bend + b], [ROAD.near + a, y + b]];
+  }
+  // the road as strips (x0, y0, x1, y1) for drawing and for checking a spot is clear of it
+  function roadStrips(gapSlots) {
+    const h = ROAD.half, out = [
+      [ROAD.far - h, ROAD.top - 1, ROAD.far + h, ROAD.bend + h],
+      [ROAD.near - h, ROAD.bend - h, ROAD.far + h, ROAD.bend + h]
+    ];
+    const ys = gapSlots.map(i => i * 2 + 1);
+    if (ys.length) out.push([ROAD.near - h, Math.min(...ys) - h, ROAD.near + h, ROAD.bend + h]);
+    for (const y of ys) out.push([10.3, y - h, ROAD.near + h, y + h]);
+    return out;
+  }
 
   // ---------- Scenery (drawn into the round background) ----------
   // Water bands (river, moat): muddy banks, deep water in the middle, reeds and lily pads. Baked into the background;
@@ -143,7 +169,7 @@
   const bolts = (c, pts) => { c.fillStyle = "#3b2a1e"; pts.forEach(([x, y]) => { c.beginPath(); c.arc(x, y, 1.3, 0, 7); c.fill(); }); };
   function drawEnemy(ctx, sx, sy, e, t) {
     const A = SD.Art;
-    if (e.type === "raider" || e.type === "big") return A.raider(ctx, sx, sy, e, t);
+    if (e.type === "raider" || e.type === "big" || e.type === "shield" || e.type === "runner") return A.raider(ctx, sx, sy, e, t);
     if (e.type === "ladder") {
       // The wall is up and to the left of a raider (they walk toward -x, which on screen is up-left).
       // Carried: the ladder rides on the shoulder, pointing the way they walk.
@@ -251,5 +277,5 @@
     for (let i = 0; i < 3; i++) { const a = t * 6 + i * 2.1; ctx.beginPath(); ctx.arc(x + Math.cos(a) * 14, y + Math.sin(a) * 4, 3.5, 0, 7); ctx.fill(); ctx.stroke(); }
   }
 
-  SD.Siege = { SCEN, WAVES, GOAL, WAVES_PER_LEVEL, stageOf, ENEMY, scenOf, waveCfg, scenery, water, slowAt, rain, drawEnemy };
+  SD.Siege = { SCEN, WAVES, GOAL, WAVES_PER_LEVEL, stageOf, ENEMY, hpScale, ROAD, route, roadStrips, scenOf, waveCfg, scenery, water, slowAt, rain, drawEnemy };
 })();

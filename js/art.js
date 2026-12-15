@@ -584,10 +584,14 @@
     ctx.restore();
   }
   function raider(ctx, sx, sy, r, t) {
-    const k = r.big ? 1.08 : 0.8, sw = Math.sin(r.walk) * 4, bob = Math.abs(Math.sin(r.walk)) * 2;
-    const TU = r.big ? "#9b4bd1" : "#ef5a4a", SK = "#ffd1a8", SKD = "#efb48c", BEARD = r.big ? "#5a3a20" : "#d9792e", FUR = "#c9a37a";
+    // shield raiders carry a big shield in front (bolts bounce off); runners are small and quick, in a leather cap
+    const SH = r.type === "shield", RUN = r.type === "runner";
+    const k = r.big ? 1.08 : RUN ? 0.7 : 0.8, sw = Math.sin(r.walk) * (RUN ? 6 : 4), bob = Math.abs(Math.sin(r.walk)) * 2;
+    const TU = r.big ? "#9b4bd1" : SH ? "#3f7fd6" : RUN ? "#4fae4a" : "#ef5a4a", SK = "#ffd1a8", SKD = "#efb48c", BEARD = r.big ? "#5a3a20" : "#d9792e", FUR = "#c9a37a";
     ctx.save(); ctx.translate(sx, sy); ctx.scale(r.flee ? -k : k, k);
     ctx.fillStyle = "rgba(60,30,10,.25)"; ctx.beginPath(); ctx.ellipse(0, 0, 17, 6, 0, 0, 7); ctx.fill();
+    // healers glow green on the ground
+    if (r.trait === "heal") { const g = 0.6 + Math.sin(t * 4 + (r.id || 0)) * 0.25; ctx.fillStyle = `rgba(200,255,190,${(g * 0.45).toFixed(2)})`; ctx.strokeStyle = `rgba(230,255,220,${g.toFixed(2)})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(0, -1, 22, 8, 0, 0, 7); ctx.fill(); ctx.stroke(); }
     // legs with wrapped shins and fur-topped boots
     const leg = (x, col) => {
       ctx.beginPath(); ctx.roundRect(x, -15, 8, 14, 3); blob(ctx, col);
@@ -597,13 +601,13 @@
     };
     leg(-10 + sw * .4, "#5a3b22"); leg(2 - sw * .4, "#4a2f1a");
     // round shield on the back arm: planks, an iron rim and a boss
-    ctx.save(); ctx.translate(11, -30 - bob);
+    if (!RUN && !SH) { ctx.save(); ctx.translate(11, -30 - bob);
     ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); blob(ctx, "#b07a46");
     ctx.save(); ctx.clip(); ctx.fillStyle = TU; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 12, -0.6, 0.9); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 12, 2.5, 4); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = "rgba(60,30,10,.5)"; ctx.lineWidth = 1; ctx.beginPath(); [-6, 0, 6].forEach(x => { ctx.moveTo(x, -12); ctx.lineTo(x, 12); }); ctx.stroke(); ctx.restore();
     ctx.strokeStyle = OL; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); ctx.stroke(); ctx.strokeStyle = "#9aa6ac"; ctx.lineWidth = 2; ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 0, 4, 0, 7); blob(ctx, "#c9d4da", 1.6); ctx.fillStyle = "#fff"; ctx.fillRect(-1.5, -2, 1.5, 1.5);
-    ctx.restore();
+    ctx.restore(); }
     // tunic: a dark side, a stripe at the hem, a belt with a buckle, a fur collar
     const ty = -27 - bob;
     ctx.beginPath(); ctx.ellipse(0, ty, 17, 15, 0, 0, 7); blob(ctx, TU);
@@ -614,6 +618,13 @@
     ctx.restore();
     ctx.beginPath(); ctx.rect(-16, ty, 32, 5); blob(ctx, "#7a4a24", 2);
     ctx.beginPath(); ctx.roundRect(-8, ty - 1, 7, 7, 1.5); blob(ctx, "#f2c400", 1.6); ctx.fillStyle = "#7a4a24"; ctx.fillRect(-6, ty + 1, 3, 3);
+    if (r.trait === "armour") {
+      // an iron breastplate with a shine and rivets
+      ctx.beginPath(); ctx.moveTo(-14, ty - 10); ctx.quadraticCurveTo(0, ty - 15, 14, ty - 10); ctx.lineTo(12, ty + 4); ctx.quadraticCurveTo(0, ty + 9, -12, ty + 4); ctx.closePath(); blob(ctx, "#a9b4ba", 2);
+      ctx.fillStyle = "#7d8a91"; ctx.beginPath(); ctx.moveTo(5, ty - 12); ctx.lineTo(14, ty - 10); ctx.lineTo(12, ty + 4); ctx.lineTo(5, ty + 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.beginPath(); ctx.ellipse(-6, ty - 5, 3, 6, -0.3, 0, 7); ctx.fill();
+      ctx.fillStyle = OL; [[-10, ty - 8], [10, ty - 8], [-9, ty + 2], [9, ty + 2]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 1.1, 0, 7); ctx.fill(); });
+    }
     ctx.beginPath(); ctx.ellipse(0, ty - 12, 13, 5, 0, 0, 7); blob(ctx, FUR, 2);
     ctx.strokeStyle = "rgba(90,60,30,.55)"; ctx.lineWidth = 1.2; ctx.beginPath(); [-8, -3, 2, 7].forEach(x => { ctx.moveTo(x, ty - 15); ctx.lineTo(x + 1.5, ty - 9); }); ctx.stroke();
     // head: two-tone face, nose, angry eyes, beard with a braid
@@ -631,6 +642,12 @@
     // helmet: dome with a dark side, a riveted band, a nose guard, horns with rings
     const horn = d => { ctx.beginPath(); ctx.moveTo(15 * d, hy - 6); ctx.quadraticCurveTo(25 * d, hy - 10, 22 * d, hy - 22); ctx.quadraticCurveTo(17 * d, hy - 14, 10 * d, hy - 13); ctx.closePath(); blob(ctx, "#fff3d6", 2);
       ctx.strokeStyle = "rgba(140,110,70,.6)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(18 * d, hy - 9); ctx.lineTo(20 * d, hy - 13); ctx.moveTo(20 * d, hy - 14); ctx.lineTo(21.5 * d, hy - 17); ctx.stroke(); };
+    if (RUN) {
+      // leather cap with a feather
+      ctx.beginPath(); ctx.arc(0, hy - 3, 14.5, Math.PI, 0); ctx.closePath(); blob(ctx, "#8a5a30");
+      ctx.beginPath(); ctx.rect(-15, hy - 5, 30, 4); blob(ctx, "#6b4422", 1.8);
+      ctx.beginPath(); ctx.moveTo(8, hy - 12); ctx.quadraticCurveTo(22, hy - 26, 26, hy - 20); ctx.quadraticCurveTo(18, hy - 16, 8, hy - 10); ctx.closePath(); blob(ctx, "#ffd166", 1.6);
+    } else {
     horn(-1); horn(1);
     ctx.beginPath(); ctx.arc(0, hy - 3, 15, Math.PI, 0); ctx.closePath(); blob(ctx, "#c9d4da");
     ctx.save(); ctx.clip(); ctx.fillStyle = "#9eabb2"; ctx.fillRect(8, hy - 18, 7, 16); ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.beginPath(); ctx.ellipse(-4, hy - 13, 4, 2, 0.4, 0, 7); ctx.fill(); ctx.restore();
@@ -638,6 +655,7 @@
     ctx.beginPath(); ctx.rect(-15.5, hy - 6, 31, 5); blob(ctx, "#8a969c", 2);
     ctx.fillStyle = OL; [-11, -5, 6, 12].forEach(x => { ctx.beginPath(); ctx.arc(x, hy - 3.5, 1.1, 0, 7); ctx.fill(); });
     ctx.beginPath(); ctx.roundRect(-2.5, hy - 3, 5, 8, 2); blob(ctx, "#8a969c", 1.6);
+    }
     // club with leather wraps and nails (big raiders swing an axe)
     const sw2 = r.hit > 0 ? -1.0 + r.hit * 1.9 : -0.55;
     ctx.save(); ctx.translate(-19, -30 - bob); ctx.rotate(sw2);
@@ -653,8 +671,24 @@
     }
     ctx.beginPath(); ctx.arc(0, 0, 4.2, 0, 7); blob(ctx, SK, 2);
     ctx.restore();
+    if (SH) {
+      // a big kite shield held in front: planks, an iron rim and boss, blue and white quarters
+      ctx.save(); ctx.translate(-15, -30 - bob);
+      const kite = () => { ctx.beginPath(); ctx.moveTo(0, -22); ctx.quadraticCurveTo(12, -21, 12, -8); ctx.quadraticCurveTo(11, 10, 0, 22); ctx.quadraticCurveTo(-11, 10, -12, -8); ctx.quadraticCurveTo(-12, -21, 0, -22); ctx.closePath(); };
+      kite(); blob(ctx, "#f3ead8");
+      ctx.save(); kite(); ctx.clip(); ctx.fillStyle = TU; ctx.fillRect(-14, -24, 14, 22); ctx.fillRect(0, -2, 14, 26);
+      ctx.strokeStyle = "rgba(60,30,10,.35)"; ctx.lineWidth = 1; ctx.beginPath(); [-6, 0, 6].forEach(x => { ctx.moveTo(x, -22); ctx.lineTo(x, 22); }); ctx.stroke(); ctx.restore();
+      kite(); ctx.strokeStyle = OL; ctx.lineWidth = 4.5; ctx.stroke(); ctx.strokeStyle = "#9aa6ac"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -2, 4.5, 0, 7); blob(ctx, "#c9d4da", 1.6); ctx.fillStyle = "#fff"; ctx.fillRect(-2, -4.5, 1.6, 1.6);
+      ctx.restore();
+    }
     if (r.state === "attack" && r.hit > 0.85) { ctx.fillStyle = "#fff3a6"; ctx.strokeStyle = OL; ctx.lineWidth = 2; ctx.beginPath();
       for (let i = 0; i < 10; i++) { const rr2 = i % 2 ? 6 : 13, an = i * Math.PI / 5; ctx.lineTo(-34 + Math.cos(an) * rr2, -40 + Math.sin(an) * rr2); } ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    if (r.trait === "heal") {
+      // a green plus over the head, bigger while mending
+      const k2 = r.since > 1.5 ? 1 + Math.sin(t * 8) * 0.15 : 0.8;
+      ctx.save(); ctx.translate(0, -84); ctx.scale(k2, k2); ctx.beginPath(); [[-2.5, -7], [2.5, -7], [2.5, -2.5], [7, -2.5], [7, 2.5], [2.5, 2.5], [2.5, 7], [-2.5, 7], [-2.5, 2.5], [-7, 2.5], [-7, -2.5], [-2.5, -2.5]].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); blob(ctx, "#5ad86f", 1.8); ctx.restore();
+    }
     if (r.dizzy > 0) { ctx.fillStyle = "#f2b632"; for (let i = 0; i < 3; i++) { const a = t * 6 + i * 2.1; ctx.beginPath(); ctx.arc(Math.cos(a) * 14, -76 + Math.sin(a) * 4, 3.5, 0, 7); ctx.fill(); ctx.stroke(); } }
     ctx.restore();
   }

@@ -30,8 +30,16 @@
   const PROC = ["jointer", "planer", "rip", "layout", "cross", "curve", "drill", "router"];
   const PARTS = ["S", "D", "M"];
   const GAP_ORDER = [2, 0, 4, 1, 3];
-  // Tower pads outside the wall, beside the lanes
-  const TOWERS = [{ x: 10.4, y: -2.4, out: true }, { x: 12.6, y: -2.4, out: true }, { x: 14.8, y: -2.4, out: true }, { x: 10.4, y: 10.4, out: true }];
+  // Tower pads beside the road (the first four keep their old numbers, so saved forts still load).
+  // 2, 4 and 5 sit between the far and near sides of the road: raiders pass them twice.
+  const TOWERS = [{ x: 10.4, y: -2.4, out: true }, { x: 13.0, y: -2.2, out: true }, { x: 15.6, y: 0.3, out: true }, { x: 10.4, y: 10.4, out: true },
+    { x: 15.6, y: 3.2, out: true }, { x: 15.6, y: 6.1, out: true }, { x: 12.5, y: 10.1, out: true }];
+  // Range (tiles from the middle of the pad): catapults reach far but load slowly; ballistas are short and quick
+  const towerRange = c => (c.kind === "ballista" ? 3.2 : 4.6) + 0.4 * ((c.lv || 1) - 1) + (c.q || 0) / 200;
+  const DECOY_X = 12.25;
+  // enemies hit harder as the levels go up (less than their health grows)
+  const dmgK = () => Math.sqrt(SG.hpScale(G.level, G.wave));
+  const ROAD_SP = 1.35; // the road is long: everyone walks a bit faster than they used to
   const CODE_ST = { J: "jointer", P: "planer", R: "rip", L: "layout", C: "cross", S: "curve", D: "drill", M: "router" };
   const SG = SD.Siege;
 
@@ -262,7 +270,7 @@
 
   // ---------- Background (drawn once per round) ----------
   // The world is bigger than the screen: the camera shows the whole shop while you build, the fort in a raid.
-  const BGX = 280, BGY = 140, BGR = 180, BGB = 150;
+  const BGX = 280, BGY = 140, BGR = 260, BGB = 230;
   function makeBg() {
     const [c, g] = I.canvas(W + BGX + BGR, H + BGY + BGB);
     g.translate(BGX, BGY);
@@ -270,16 +278,23 @@
     SC.outdoors(g, BGX, BGY, W + BGR, H + BGB);
     const P = (x, y) => I.toScreen(x, y, 0);
     const tile = (x, y, w, d, col) => I.poly(g, [P(x, y), P(x + w, y), P(x + w, y + d), P(x, y + d)], col);
-    // the field outside the fort, and the dirt lanes the raiders walk
-    tile(10, -1, 9, 12, "#80cf5e");
-    SC.grass(g, [P(10, -1), P(19, -1), P(19, 11), P(10, 11)], 9, 500);
-    for (const s of slots) if (s.gap) {
-      const y0 = s.i * 2 + 0.4, y1 = s.i * 2 + 1.6;
-      tile(10.3, y0 - 0.06, 8.7, 1.32, "#c99a5c"); tile(10.3, y0, 8.7, 1.2, "#e6b878");
-      const r = SC.rng(40 + s.i);
-      for (let i = 0; i < 26; i++) { const p = P(10.6 + r() * 8.2, y0 + 0.1 + r() * 1.0); g.fillStyle = r() < 0.5 ? "rgba(140,90,40,.35)" : "rgba(255,240,200,.45)"; g.beginPath(); g.ellipse(p[0], p[1], 2 + r() * 3, 1 + r() * 1.5, 0, 0, 7); g.fill(); }
-      g.strokeStyle = "rgba(150,100,50,.25)"; g.lineWidth = 2;
-      for (const yy of [y0 + 0.4, y0 + 0.8]) { g.beginPath(); g.moveTo(...P(10.4, yy)); g.lineTo(...P(19, yy)); g.stroke(); }
+    // the field outside the fort, and the dirt road the raiders walk: down the far side, across, up the near side, into the gaps
+    tile(10, -6, 10.5, 18, "#80cf5e");
+    SC.grass(g, [P(10, -6), P(20.5, -6), P(20.5, 12), P(10, 12)], 9, 700);
+    const strips = SG.roadStrips(laneSlots().map(s => s.i));
+    for (const [x0, y0, x1, y1] of strips) tile(x0 - 0.06, y0 - 0.06, x1 - x0 + 0.12, y1 - y0 + 0.12, "#c99a5c");
+    strips.forEach(([x0, y0, x1, y1], n) => {
+      tile(x0, y0, x1 - x0, y1 - y0, "#e6b878");
+      const r = SC.rng(40 + n), area = (x1 - x0) * (y1 - y0);
+      for (let i = 0; i < area * 3; i++) { const p = P(x0 + 0.1 + r() * (x1 - x0 - 0.2), y0 + 0.1 + r() * (y1 - y0 - 0.2)); g.fillStyle = r() < 0.5 ? "rgba(140,90,40,.35)" : "rgba(255,240,200,.45)"; g.beginPath(); g.ellipse(p[0], p[1], 2 + r() * 3, 1 + r() * 1.5, 0, 0, 7); g.fill(); }
+    });
+    // wheel ruts down the middle of each strip
+    g.strokeStyle = "rgba(150,100,50,.25)"; g.lineWidth = 2;
+    for (const [x0, y0, x1, y1] of strips) for (const f of [0.33, 0.67]) {
+      g.beginPath();
+      if (x1 - x0 > y1 - y0) { g.moveTo(...P(x0 + 0.1, y0 + (y1 - y0) * f)); g.lineTo(...P(x1 - 0.1, y0 + (y1 - y0) * f)); }
+      else { g.moveTo(...P(x0 + (x1 - x0) * f, y0 + 0.1)); g.lineTo(...P(x0 + (x1 - x0) * f, y1 - 0.1)); }
+      g.stroke();
     }
     SG.scenery(g, cfg.scen);
     // the shop: floor on a slab, shade along the walls, soft shadows under the stations, walls with windows
@@ -362,8 +377,8 @@
     FX.unlock();
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
     if (SD.UI.onKey(e)) return;
-    if (fortView) { if (e.key === "Escape" || e.key === "Enter" || e.key.toLowerCase() === "v") leaveFort(); return; }
     if (sellAsk != null) { const k = e.key.toLowerCase(); if (k === "y" || e.key === "Enter") sellTower(); else if (k === "n" || e.key === "Escape") { sellAsk = null; S.tick(); } return; }
+    if (fortView) { if (e.key === "Escape" || e.key === "Enter" || e.key.toLowerCase() === "v") leaveFort(); return; }
     if (e.key === "Escape" || e.key.toLowerCase() === "p") { openMenu(); return; }
     if (e.key.toLowerCase() === "f") { SD.UI.fullscreen(); return; }
     if (e.key.toLowerCase() === "l" && phase !== "title") { openBoard(); return; }
@@ -408,7 +423,7 @@
     if (e.pointerType === "touch") {
       touchSeen = true;
       if (touchWalk() && onUse(mx, my)) { const who = guest ? 1 : 0; if (players[who]) use(players[who]); S.tick(); return; }
-      if (touchWalk() && !stick && madeAt(mx, my) < 0 && my > 46 && my < 456 && !recipeAt(mx, my)) { stick = { id: e.pointerId, ox: mx, oy: my, x: mx, y: my, t0: performance.now(), moved: false }; return; }
+      if (touchWalk() && !stick && madeAt(mx, my) < 0 && !inMini(mx, my) && my > 46 && my < 456 && !recipeAt(mx, my)) { stick = { id: e.pointerId, ox: mx, oy: my, x: mx, y: my, t0: performance.now(), moved: false }; return; }
     }
     clickAt(mx, my, e);
   });
@@ -463,6 +478,7 @@
     if (mx > MENU_X && my < 46) { openMenu(); return; }
     if (mx > FULL_X && mx < FULL_X + 42 && my < 46) { SD.UI.fullscreen(); return; }
     if (phase !== "title" && mx > LB_X && mx < LB_X + LB_W && my < 46) { openBoard(); return; }
+    if (inMini(mx, my) && !(sellAsk != null) && !(closeNow && mx > 648)) { miniGo(mx, my); drag = { mini: true }; S.tick(); return; }
     { const mi = madeAt(mx, my); if (mi >= 0) {
       const d = (guest ? guestMade : madeList())[mi];
       if (guest) SD.Coop.send("in", { placeMade: mi }); else placeFromMade(mi);
@@ -473,9 +489,9 @@
     if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) pickLayout(i); return; }
     if (midPlace) { midClick(mx, my); return; }
     if (sellAsk != null) { sellClick(mx, my); return; }
+    if (sellBtnHit(mx, my)) return;
     info = null;
     if (fortView) { if (inBox(mx, my, FORT_BACK)) leaveFort(); else info = inspectAt(mx, my, true); return; }
-    if ((phase === "build" || phase === "place") && !(phase === "place" && placeHit(mx, my))) { const c = towerAt(mx, my); if (c) { sellAsk = c.spot; S.tick(); return; } }
     if (phase !== "title" && my > 46 && my < 456 && !(phase === "place" && placeHit(mx, my))) { const inf = inspectAt(mx, my); if (inf) { info = inf; S.tick(); return; } }
     if (shopOn() && recipeAt(mx, my)) { const id = recipeAt(mx, my); if (recipeOpen(id)) setRecipe(id); return; }
     if (phase === "build" && mx > 830 && my > 492) endBuild(true);
@@ -876,6 +892,8 @@
     const w = SD.RECIPES[def.type].where, out = [];
     if (w === "gap") for (const s of laneSlots()) {
       if (def.type === "post" ? !s.post : s.layers.length < 3) { const p = I.toScreen(10.3, s.i * 2 + 1, 34); out.push({ kind: "gap", s, x: p[0], y: p[1] }); }
+      // a worn post (under 60%) can be swapped for a new one
+      else if (def.type === "post" && postLife(s.post) < 0.6) { const p = I.toScreen(10.3, s.i * 2 + 1, 34); out.push({ kind: "gap", s, swapPost: true, x: p[0], y: p[1] }); }
       // a full gap: the new one can take the place of its most damaged wall (if the new one is stronger than what is left of it)
       else if (def.type !== "post") { const old = worstLayer(s); if (old && hpFor(def) * (def.type === "gate" ? 1.6 : 1) > old.hp) { const p = I.toScreen(10.3, s.i * 2 + 1, 34); out.push({ kind: "gap", s, swap: old, x: p[0], y: p[1] }); } }
     }
@@ -885,10 +903,32 @@
       if (c && (c.kind !== def.type || (c.lv || 1) >= 3)) return;
       const p = I.toScreen(T.x + 0.9, T.y + 0.9, 20); out.push({ kind: "tower", spot: i, x: p[0], y: p[1], up: c ? (c.lv || 1) + 1 : 0 });
     });
-    if (w === "field") for (const s of laneSlots()) if (!decoys.some(d => d.slot === s.i)) { const p = I.toScreen(13.6, s.i * 2 + 1, 10); out.push({ kind: "field", s, x: p[0], y: p[1] }); }
+    if (w === "field") for (const s of laneSlots()) if (!decoys.some(d => d.slot === s.i)) { const p = I.toScreen(DECOY_X, s.i * 2 + 1, 10); out.push({ kind: "field", s, x: p[0], y: p[1] }); }
     return out;
   }
+  // how much of the road (every half tile, all open gaps) a tower spot can reach
+  function cover(spot, R) {
+    const T = TOWERS[spot], cx = T.x + 0.9, cy = T.y + 0.9, seen = new Set();
+    for (const s of laneSlots()) {
+      const rt = SG.route(s.i).concat([[10.8, s.i * 2 + 1]]);
+      for (let k = 0; k < rt.length - 1; k++) {
+        const [ax, ay] = rt[k], [bx, by] = rt[k + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) * 2);
+        for (let j = 0; j <= n; j++) { const x = ax + (bx - ax) * j / (n || 1), y = ay + (by - ay) * j / (n || 1); if (y > -1.5 && Math.hypot(x - cx, y - cy) < R) seen.add(Math.round(x * 2) + "," + Math.round(y * 2)); }
+      }
+    }
+    return seen.size;
+  }
   function brace(L) { if (L.braced) return; L.braced = true; L.max *= 1.5; L.hp *= 1.5; }
+  // A post wears out: each ladder it stops (a weak post wears faster) and every ram blow. At 0 it snaps and the wall loses its brace.
+  const postLife = p => p ? (p.life == null ? 1 : p.life) : 0;
+  function wearPost(s, n) {
+    const P = s.post; if (!P) return;
+    P.life = postLife(P) - n * (1.3 - (P.str || 60) / 200);
+    if (P.life > 0) return;
+    s.post = null;
+    const L = s.layers[0]; if (L && L.braced) { L.braced = false; L.max /= 1.5; L.hp = Math.min(L.hp, L.max); }
+    const p = I.toScreen(9.8, s.i * 2 + 1, 50); FX.emit("plank", p[0], p[1], 3); S.crack(); FX.float("Post broke", p[0], p[1] - 20, "#ffd166", 18);
+  }
   function placeAt(def, t) {
     if (t.kind === "tower") {
       const c = cats.find(c => c.spot === t.spot);
@@ -899,11 +939,11 @@
     if (t.kind === "field") {
       const hp = hpFor(def) * 0.7;
       decoys.push({ slot: t.s.i, hp, max: hp, species: def.species, bucket: bucketOf(def.str), faults: def.faults, fastFault: def.fastFault });
-      return { x: 13.6, y: t.s.i * 2 + 1 };
+      return { x: DECOY_X, y: t.s.i * 2 + 1 };
     }
     const s = t.s;
     // a braced post can go up first: it braces the wall in that gap now, or the first one built there later
-    if (def.type === "post") { s.post = def; if (s.layers[0]) brace(s.layers[0]); return { x: 9.8, y: s.i * 2 + 1 }; }
+    if (def.type === "post") { s.post = Object.assign(def, { life: 1 }); if (s.layers[0]) brace(s.layers[0]); return { x: 9.8, y: s.i * 2 + 1 }; }
     const hp = hpFor(def) * (def.type === "gate" ? 1.6 : 1), L = { ...def, hp, max: hp, bucket: bucketOf(def.str), warped: false };
     if (t.swap && s.layers.includes(t.swap)) { s.layers.splice(s.layers.indexOf(t.swap), 1); if (s.post && s.layers[0]) brace(s.layers[0]); }
     s.layers.push(L);
@@ -914,7 +954,8 @@
   function autoPlace(def) {
     const ts = targets(def);
     if (!ts.length) return null;
-    if (ts[0].kind === "tower") ts.sort((a, b) => a.up - b.up);
+    // towers: empty spots first, then the one that sees the most road
+    if (ts[0].kind === "tower") { const R = towerRange({ kind: def.type, lv: 1, q: def.str }); ts.sort((a, b) => a.up - b.up || cover(b.spot, R) - cover(a.spot, R)); }
     if (ts[0].kind === "gap") ts.sort((a, b) => def.type === "post" ? b.s.layers.length - a.s.layers.length : a.s.layers.length - b.s.layers.length);
     return placeAt(def, ts[0]);
   }
@@ -950,15 +991,19 @@
   const pct = o => Math.max(0, Math.round(100 * o.hp / o.max));
   function inspectAt(mx, my, towersToo) {
     const X = wx(mx), Y = wy(my), near = (p, r) => Math.hypot(X - p[0], Y - p[1]) < r;
-    if (towersToo) { const c = towerAt(mx, my); if (c) {
-      const lv = c.lv || 1, name = SD.RECIPES[c.kind] ? SD.RECIPES[c.kind].short : c.kind;
-      return { mx, my, t: 0, title: name + ", Level " + lv, lines: [{ text: "Strength " + Math.round(c.q) }, { text: lv < 3 ? "Add a " + name.toLowerCase() + " here for Level " + (lv + 1) + "." : c.kind === "catapult" ? "Top level: rocks leave craters." : "Top level: bolts hit two." }] };
+    { const c = towerAt(mx, my); if (c) {
+      // a tower: its range shows on the ground while the card is up, and the card has a Sell button
+      const lv = c.lv || 1, name = SD.RECIPES[c.kind] ? SD.RECIPES[c.kind].short : c.kind, cat = c.kind === "catapult";
+      return { mx, my, t: 0, tower: c.spot, title: name + ", Level " + lv, lines: [
+        { text: "Strength " + Math.round(c.q) + ", range " + towerRange(c).toFixed(1) },
+        { text: cat ? "Slow, far. Good on shields, rams" : "Quick, short. Good on big raiders" },
+        { text: lv < 3 ? "Add a " + name.toLowerCase() + " here: Level " + (lv + 1) : cat ? "Top level: rocks leave craters" : "Top level: bolts hit two" }] };
     } }
-    for (const d of decoys) if (near(I.toScreen(13.6, d.slot * 2 + 1, 20), 34)) return { mx, my, t: 0, title: "Decoy", lines: [{ text: "Health " + pct(d) + "%", bar: d.hp / d.max }] };
+    for (const d of decoys) if (near(I.toScreen(DECOY_X, d.slot * 2 + 1, 20), 34)) return { mx, my, t: 0, title: "Decoy", lines: [{ text: "Health " + pct(d) + "%", bar: d.hp / d.max }] };
     for (const sl of slots) {
       if (!sl.gap || !near(I.toScreen(10.2, sl.i * 2 + 1, 24), 40)) continue;
       const lines = sl.layers.map((L, i) => ({ text: (SD.RECIPES[L.type] ? SD.RECIPES[L.type].short : "Wall") + " " + (i + 1) + ": " + pct(L) + "%", bar: L.hp / L.max }));
-      if (sl.post) lines.push({ text: "Braced post: stops ladders" });
+      if (sl.post) lines.push({ text: "Post " + Math.round(postLife(sl.post) * 100) + "%: stops ladders", bar: postLife(sl.post) });
       if (!sl.layers.length) lines.push({ text: "Empty. Build a wall for it." });
       else if (sl.layers.length < 3) lines.push({ text: "Room for " + (3 - sl.layers.length) + " more" });
       return { mx, my, t: 0, title: sl.layers.length ? "Wall (" + sl.layers.length + " of 3)" : "Gap", lines };
@@ -1023,16 +1068,35 @@
   }
   function drawInfo(dt) {
     if (info && info.pic) return drawToolCard(dt);
-    if (!info) return; info.t += dt; if (info.t > 6) { info = null; return; }
-    const w = 230, h = 34 + info.lines.length * 22, x = Math.max(8, Math.min(W - w - 8, info.mx + 16)), y = Math.max(52, Math.min(H - h - 8, info.my - h / 2));
-    ctx.globalAlpha = Math.min(1, (6 - info.t) * 2);
+    if (!info) return; info.t += dt; if (info.t > (info.tower != null ? 9 : 6)) { info = null; return; }
+    const sell = info.tower != null && phase !== "summary" && cats.some(c => c.spot === info.tower);
+    const w = 250, h = 34 + info.lines.length * 22 + (sell ? 40 : 0), x = Math.max(8, Math.min(W - w - 8, info.mx + 16)), y = Math.max(52, Math.min(H - h - 8, info.my - h / 2));
+    ctx.globalAlpha = Math.min(1, ((info.tower != null ? 9 : 6) - info.t) * 2);
     ctx.fillStyle = "rgba(255,247,230,.97)"; A.rr(ctx, x, y, w, h, 10); ctx.strokeStyle = "#c9a46a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.stroke();
     ctx.textAlign = "left"; ctx.fillStyle = "#3b2a1e"; ctx.font = "18px 'Lilita One'"; ctx.fillText(info.title, x + 12, y + 24);
     info.lines.forEach((l, i) => {
       const ly = y + 46 + i * 22; ctx.font = "800 13px Nunito"; ctx.fillStyle = "#3b2a1e"; ctx.fillText(l.text, x + 12, ly);
-      if (l.bar != null) { const f = Math.max(0, Math.min(1, l.bar)); ctx.fillStyle = "rgba(60,40,20,.2)"; ctx.fillRect(x + 150, ly - 9, 68, 9); ctx.fillStyle = f > 0.6 ? "#3ab54a" : f > 0.3 ? "#f2b632" : "#d9483b"; ctx.fillRect(x + 150, ly - 9, 68 * f, 9); }
+      if (l.bar != null) { const f = Math.max(0, Math.min(1, l.bar)); ctx.fillStyle = "rgba(60,40,20,.2)"; ctx.fillRect(x + 170, ly - 9, 68, 9); ctx.fillStyle = f > 0.6 ? "#3ab54a" : f > 0.3 ? "#f2b632" : "#d9483b"; ctx.fillRect(x + 170, ly - 9, 68 * f, 9); }
     });
+    info.btn = null;
+    if (sell) {
+      const c = cats.find(c => c.spot === info.tower), b = info.btn = [x + 12, y + h - 40, w - 24, 30];
+      ctx.fillStyle = "#d9483b"; A.rr(ctx, ...b, 8); ctx.textAlign = "center";
+      label("Sell for " + sellPrice(c) + " coins", b[0] + b[2] / 2, b[1] + 21, "#fff", 15);
+    }
     ctx.globalAlpha = 1;
+  }
+  // the Sell button on a tower's card opens the "Sell this?" box
+  function sellBtnHit(mx, my) {
+    if (!info || !info.btn || info.tower == null || !inBox(mx, my, info.btn)) return false;
+    sellAsk = info.tower; info = null; S.tick(); return true;
+  }
+  // a tower's range, drawn on the ground (a circle in tiles looks like a flat ellipse)
+  function rangeRing(cx, cy, R, a, col) {
+    const p = I.toScreen(cx, cy, 0), rx = R * 32 * Math.SQRT2, ry = R * 16 * Math.SQRT2;
+    ctx.fillStyle = `rgba(${col},${(a * 0.3).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(p[0], p[1], rx, ry, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = `rgba(40,26,14,${(a * 0.6).toFixed(3)})`; ctx.lineWidth = 5; ctx.setLineDash([12, 8]); ctx.stroke();
+    ctx.strokeStyle = `rgba(${col},${a.toFixed(3)})`; ctx.lineWidth = 3; ctx.stroke(); ctx.setLineDash([]);
   }
   const SELL_BOX = [330, 190, 300, 150], SELL_YES = [350, 286, 120, 38], SELL_NO = [490, 286, 120, 38];
   const inBox = (mx, my, b) => mx > b[0] && mx < b[0] + b[2] && my > b[1] && my < b[1] + b[3];
@@ -1075,33 +1139,33 @@
   // ---------- Defend ----------
   function startDefend() {
     sellAsk = null;
-    phase = "defend"; defendT = 0; warpDone = false; lastGroup = 0; wadeTip = false;
+    phase = "defend"; defendT = 0; warpDone = false; lastGroup = 0; wadeTip = false; tipSeen = {};
     const gaps = laneSlots(), list = [];
     for (const t in cfg.enemies) for (let i = 0; i < cfg.enemies[t]; i++) list.push(t);
     // light enemies first, heavy ones later
-    const weight = { raider: 0, ladder: 1, big: 2, ecat: 2, ram: 3, siege: 4 };
+    const weight = { raider: 0, runner: 0.5, ladder: 1, shield: 1.5, big: 2, ecat: 2, ram: 3, siege: 4 };
     list.sort((a, b) => weight[a] - weight[b] + (Math.random() - 0.5) * 2.5);
     spawnQ = [];
     // a long raid of many weak enemies, one at a time: six times the wave's list in a steady stream,
     // so there is time to keep building (closer together as the levels go up)
-    const many = t => t === "raider" || t === "big" ? 6 : 2; // small raiders come in crowds; the special ones stay rarer
+    const many = t => t === "raider" || t === "big" ? 6 : t === "shield" || t === "runner" ? 4 : 2; // small raiders come in crowds; the special ones stay rarer
     const all = list.flatMap(t => Array(many(t)).fill(t)).sort((a, b) => weight[a] - weight[b] + (Math.random() - 0.5) * 2.5);
     const span = Math.min(160, 50 + all.length * 1.6) / (cfg.pace || 1), step = span / all.length;
     all.forEach((type, i) => spawnQ.push({ at: 3 + i * step + (Math.random() - 0.5) * step * 0.5, g: 0, slot: gaps[Math.floor(Math.random() * gaps.length)].i, type }));
     spawnQ.sort((a, b) => a.at - b.at);
   }
   // seconds until the next group of raiders (0 = none left to come); the guest gets it in the snapshot
-  let guestNext = 0;
+  let guestNext = 0, tipSeen = {};
   function nextIn() {
     if (guest) return guestNext;
     const q = spawnQ.find(q => q.g > lastGroup);
     return q ? Math.max(1, Math.ceil(q.at - defendT)) : 0;
   }
   // Small raiders (and ladders stopped by a gate) crash into the wall once and are gone: fewer sprites on screen
-  const CRASH = ["raider", "big", "ladder"];
+  const CRASH = ["raider", "big", "ladder", "shield", "runner"];
   function crash(r, i, s) {
     const d = SG.ENEMY[r.type], L = s.layers[s.layers.length - 1];
-    L.hp -= d.dmg * d.pat * 0.4;
+    L.hp -= d.dmg * d.pat * 0.4 * dmgK();
     const p = I.toScreen(r.x - 0.3, r.y, 26);
     FX.emit("chip", p[0], p[1], 6); FX.emit("dust", p[0], p[1] + 10, 3); S.bonk(); FX.addShake(r.type === "big" ? 1.5 : 0.7);
     if (L.hp <= 0) breakLayer(s, L);
@@ -1186,6 +1250,29 @@
     const t = targets(def).find(t => Math.hypot(wx(mx) - t.x, wy(my) - t.y) < 34);
     if (t) midPlaceOne(def, t);
   }
+  // Traits on foot raiders (not machines): armour takes a bite out of every hit, so weak towers barely hurt them (level up!);
+  // healers mend if nothing hits them for a moment (keep hitting them). More of them as the levels go up.
+  const TRAIT = { armour: "Armoured: weak hits bounce off. Level up your towers", heal: "Healers: hit them again fast or they mend" };
+  function pickTrait() {
+    const st = SG.stageOf(G.level, G.wave), x = Math.random();
+    const arm = st >= 7 ? Math.min(0.3, 0.1 + (st - 7) * 0.025) : 0, heal = st >= 10 ? Math.min(0.25, 0.1 + (st - 10) * 0.025) : 0;
+    return x < arm ? "armour" : x < arm + heal ? "heal" : null;
+  }
+  const armourOf = () => 0.2 * dmgK();
+  // walk toward a corner; true once there. faceR: walking right on screen (the drawing is flipped)
+  function stepTo(r, pt, sp) {
+    const dx = pt[0] - r.x, dy = pt[1] - r.y, l = Math.hypot(dx, dy);
+    if (l > 0.001) { const sx = dx - dy; if (Math.abs(sx) > 0.001) r.faceR = sx > 0; }
+    if (l <= sp) { r.x = pt[0]; r.y = pt[1]; return true; }
+    r.x += dx / l * sp; r.y += dy / l * sp; return false;
+  }
+  // how far a raider still has to walk to the wall (towers go for the one closest to getting in)
+  function leftOf(r) {
+    if (!r.rt || r.wp >= r.rt.length) return r.x - 10.6;
+    let d = Math.hypot(r.rt[r.wp][0] - r.x, r.rt[r.wp][1] - r.y);
+    for (let k = r.wp; k < r.rt.length - 1; k++) d += Math.hypot(r.rt[k + 1][0] - r.rt[k][0], r.rt[k + 1][1] - r.rt[k][1]);
+    return d + r.rt[r.rt.length - 1][0] - 10.6;
+  }
   function updateDefend(dt) {
     defendT += dt;
     if (yard.length && Math.floor(defendT) !== Math.floor(defendT - dt)) offerPlace();
@@ -1193,7 +1280,12 @@
     while (spawnQ.length && spawnQ[0].at <= defendT) {
       const q = spawnQ.shift(), d = E[q.type];
       if (q.g > 0 && q.g !== lastGroup) { lastGroup = q.g; const p = I.toScreen(17, 5, 60); FX.float("More raiders!", p[0], p[1], "#ff8a7a", 20); S.bad(); }
-      raiders.push({ id: ++raiderId, type: q.type, big: q.type === "big", x: 18.5, y: q.slot * 2 + 0.6 + Math.random() * 0.8, slot: q.slot, hp: d.hp, walk: Math.random() * 6, state: "walk", pat: d.pat, hit: 0, dizzy: 0, flee: false, climbT: 0, shots: d.shots || 0, t: 0, arm: 0 });
+      // each one walks the road to its gap, a little off the middle line so they don't all walk single file
+      const big = ["ram", "siege", "ecat"].includes(q.type), j = big ? [0, 0] : [(Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6], rt = SG.route(q.slot, j), hp = d.hp * (big ? Math.sqrt(SG.hpScale(G.level, G.wave)) : SG.hpScale(G.level, G.wave));
+      const trait = big ? null : pickTrait();
+      raiders.push({ id: ++raiderId, type: q.type, big: q.type === "big", trait, since: 9, x: rt[0][0], y: rt[0][1], rt, wp: 1, left: 99, faceR: false, slot: q.slot, hp, max: hp, walk: Math.random() * 6, state: "walk", pat: d.pat, hit: 0, dizzy: 0, flee: false, climbT: 0, shots: d.shots || 0, t: 0, arm: 0 });
+      if (trait && !tipSeen[trait]) { tipSeen[trait] = true; const p = I.toScreen(rt[0][0] - 2, 2, 70); FX.float(TRAIT[trait], p[0] - 140, p[1] + 60, "#ffd166", 18); }
+      if (d.tip && !tipSeen[q.type]) { tipSeen[q.type] = true; const p = I.toScreen(rt[0][0] - 2, 0, 70); FX.float(d.name + ": " + d.tip, p[0] - 120, p[1] + 40, "#ffd166", 18); }
     }
     // wet wood warps partway through (more in the rain)
     if (!warpDone && defendT > 8) {
@@ -1204,23 +1296,28 @@
       }
     }
     for (let i = raiders.length - 1; i >= 0; i--) {
-      const r = raiders[i], s = slots[r.slot], d = E[r.type], sp = d.sp * (cfg.pace || 1) * SG.slowAt(cfg.scen, r.x) * (craters.some(c => Math.hypot(c.x - r.x, c.y - r.y) < 0.85) ? 0.5 : 1) * dt;
+      const r = raiders[i], s = slots[r.slot], d = E[r.type], sp = d.sp * ROAD_SP * (cfg.pace || 1) * SG.slowAt(cfg.scen, r.x) * (craters.some(c => Math.hypot(c.x - r.x, c.y - r.y) < 0.85) ? 0.5 : 1) * dt;
       if (!wadeTip && SG.slowAt(cfg.scen, r.x) < 1) { wadeTip = true; const q = I.toScreen(r.x, r.y, 50); FX.float(cfg.scen.moat ? "Slowed in the moat!" : "Slowed in the river!", q[0], q[1], "#bfe6ff", 18); }
-      r.dizzy = Math.max(0, r.dizzy - dt);
+      r.dizzy = Math.max(0, r.dizzy - dt); r.since = (r.since || 0) + dt;
+      if (r.trait === "heal" && r.since > 1.5 && active(r) && r.hp < r.max) r.hp = Math.min(r.max, r.hp + r.max * 0.15 * dt);
       if (r.state === "walk") {
         r.walk += dt * 9;
-        r.x -= sp;
-        // enemy catapults stop at range and throw rocks at the wall
-        if (r.type === "ecat" && r.x <= d.stopX) { r.x = d.stopX; r.state = "shoot"; r.t = 1.5; continue; }
+        // along the road first (corner to corner), then straight down the lane to the wall
+        if (r.rt && r.wp < r.rt.length) { stepTo(r, r.rt[r.wp], sp) && r.wp++; r.left = leftOf(r);
+          // enemy catapults stop on the road across the bottom and throw rocks at the wall
+          if (r.type === "ecat" && r.wp === 2 && r.x <= SG.ROAD.near + 2.6) { r.state = "shoot"; r.t = 1.5; }
+          continue; }
+        r.x -= sp; r.faceR = false; r.left = leftOf(r);
         // decoys draw the small raiders in
         const dec = decoys.find(o => o.slot === r.slot);
-        if (dec && ["raider", "big", "ladder"].includes(r.type) && r.x <= 14.3 && r.x > 13.6) { r.x = 14.3; r.state = "decoy"; continue; }
+        if (dec && ["raider", "big", "ladder", "shield", "runner"].includes(r.type) && r.x <= DECOY_X + 0.65 && r.x > DECOY_X) { r.x = DECOY_X + 0.65; r.state = "decoy"; continue; }
         const fx = s.layers.length ? frontX(s) : 9.0;
         if (r.x <= fx) {
           if (!s.layers.length) { gotIn(r, i); continue; }
           r.x = fx;
           // a gate or a braced post stops a ladder from leaning on the wall
           if (r.type === "ladder" && !hasGate(s) && !s.post) { r.state = "climb"; r.climbT = 0; }
+          else if (r.type === "ladder" && !hasGate(s)) { wearPost(s, 0.14); crash(r, i, s); continue; }
           else if (r.type === "siege" && !hasGate(s)) { r.state = "unload"; r.t = 2; }
           else if (CRASH.includes(r.type)) { crash(r, i, s); continue; }
           else r.state = "attack";
@@ -1229,8 +1326,8 @@
         const dec = decoys.find(o => o.slot === r.slot);
         if (!dec) { r.state = "walk"; continue; }
         r.hit = (r.hit + dt * 2.2) % 1; r.pat -= dt * 1.4;
-        dec.hp -= d.dmg * dt;
-        if (Math.random() < dt * 3) { const p = I.toScreen(13.7, r.y, 30); FX.emit("chip", p[0], p[1], 2); if (Math.random() < 0.4) S.bonk(); }
+        dec.hp -= d.dmg * dt * dmgK();
+        if (Math.random() < dt * 3) { const p = I.toScreen(DECOY_X + 0.1, r.y, 30); FX.emit("chip", p[0], p[1], 2); if (Math.random() < 0.4) S.bonk(); }
         if (dec.hp <= 0) breakDecoy(dec);
         if (r.pat <= 0) { r.state = "flee"; r.flee = true; r.dizzy = 1; stopRaider(r, false); }
       } else if (r.state === "climb") {
@@ -1255,13 +1352,17 @@
         r.hit = (r.hit + dt * 2.2) % 1;
         r.pat -= dt;
         const L = s.layers[s.layers.length - 1];
-        L.hp -= d.dmg * dt;
+        L.hp -= d.dmg * dt * dmgK(); if (r.type === "ram") wearPost(s, dt * 0.02);
         if (Math.random() < dt * 3) { const p = I.toScreen(r.x - 0.3, r.y, 22); FX.emit("chip", p[0], p[1], 2); if (Math.random() < 0.4) S.bonk(); FX.addShake(r.type === "ram" ? 2 : 0.6); }
         if (L.hp <= 0) breakLayer(s, L);
         if (r.pat <= 0) { r.state = "flee"; r.flee = true; r.dizzy = 1; stopRaider(r, false); }
       } else if (r.state === "flee") {
-        r.walk += dt * 14; r.x += Math.max(sp, d.sp * dt) * 2.2;
-        if (r.x > 19.5) raiders.splice(i, 1);
+        // run back the way they came, then off the map
+        r.walk += dt * 14; r.fleeT = (r.fleeT || 0) + dt;
+        const back = r.rt ? Math.min(r.wp, r.rt.length) - 1 : -1, sp2 = Math.max(sp, d.sp * dt) * 2.2;
+        if (back >= 0) { if (stepTo(r, r.rt[back], sp2)) r.wp = back; }
+        else { r.x += sp2; r.faceR = true; }
+        if (r.x > 19.5 || r.fleeT > 7) raiders.splice(i, 1);
       }
     }
     updateTowers(dt);
@@ -1276,52 +1377,58 @@
         if (L) { L.hp -= 20; FX.addShake(4); S.crack(); FX.emit("chip", p[0], p[1] - 20, 8); if (L.hp <= 0) breakLayer(s, L); }
         continue;
       }
-      if (k.target && raiders.includes(k.target) && active(k.target)) hitEnemy(k.target, k.dmg);
+      if (k.target && raiders.includes(k.target) && active(k.target)) hitEnemy(k.target, k.dmg, k.kind);
       else FX.float("Miss", p[0], p[1] - 10, "#fff", 14);
-      if (k.splash) for (const r of raiders) if (r !== k.target && active(r) && Math.hypot(r.x - k.tx, r.y - k.ty) < 0.8) hitEnemy(r, Math.min(k.dmg, CAT_DMG) / 2);
+      if (k.splash) for (const r of raiders) if (r !== k.target && active(r) && Math.hypot(r.x - k.tx, r.y - k.ty) < 1) hitEnemy(r, Math.min(k.dmg, CAT_DMG) / 2, k.kind);
       // level 3 catapult: the rock leaves a crater that slows enemies for a while
       if (k.crater && k.tx > 10.8) craters.push({ x: k.tx, y: k.ty, t: 7 });
       // level 3 ballista: the bolt goes on through to the next enemy behind
-      if (k.pierce && k.target) { const n = raiders.filter(r => r !== k.target && active(r) && r.x > k.tx - 0.3 && Math.hypot(r.x - k.tx, r.y - k.ty) < 1.8).sort((a, b) => Math.hypot(a.x - k.tx, a.y - k.ty) - Math.hypot(b.x - k.tx, b.y - k.ty))[0]; if (n) hitEnemy(n, k.dmg * 0.7); }
+      if (k.pierce && k.target) { const n = raiders.filter(r => r !== k.target && active(r) && Math.hypot(r.x - k.tx, r.y - k.ty) < 1.8).sort((a, b) => Math.hypot(a.x - k.tx, a.y - k.ty) - Math.hypot(b.x - k.tx, b.y - k.ty))[0]; if (n) hitEnemy(n, k.dmg * 0.7, k.kind); }
     }
     if (hearts <= 0) return endRound(true);
     if (!spawnQ.length && !raiders.some(active) && !rocks.length) endRound(false);
   }
-  // Catapults lob rocks (a little splash); ballistas shoot fast, straight bolts and go for the big threats
-  const CAT_DMG = 0.47; // raider hp 0.6: 2 hits at every catapult level (Level 1 only just), big raiders 3 to 4
+  // Catapults lob rocks (a little splash) far, but slowly; ballistas shoot quick, straight bolts at short range and go for the big threats.
+  // Each only shoots what is inside its range (towerRange). Enemies take more or less from rocks and bolts (ENEMY res); runners dodge rocks.
+  // TOWER_K sets how strong towers are overall: check with a node + Playwright run of SD.Game.sim() (see CLAUDE.md)
+  const TOWER_K = 0.6, CAT_DMG = 0.6 * TOWER_K, BOLT_DMG = 0.7 * TOWER_K; // raiders get tougher each wave (SG.hpScale): a few rocks or bolts each
   function updateTowers(dt) {
-    const pri = { siege: 5, ram: 4, ecat: 3, ladder: 2, big: 1, raider: 0 };
+    const pri = { siege: 5, ram: 4, ecat: 3, ladder: 2, big: 1, shield: 0, runner: 0, raider: 0 };
     for (const c of cats) {
       c.arm = Math.max(0, c.arm - dt * 3); c.pull = Math.max(0, c.pull - dt * 4);
       c.t -= dt; if (c.t > 0) continue;
       const T = TOWERS[c.spot], cx = T.x + 0.9, cy = T.y + 0.9, bal = c.kind === "ballista";
-      const lv = c.lv || 1, rate = [1.45, 1, 0.75][lv - 1], hit = [0.65, 1, 1.2][lv - 1];
-      const range = (bal ? 9 + c.q / 30 : 6 + c.q / 25) + (lv - 1);
-      const inRange = raiders.filter(r => active(r) && r.x > 10.6 && Math.hypot(r.x - cx, r.y - cy) < range + 4);
+      const lv = c.lv || 1, rate = [1.25, 1, 0.8][lv - 1], hit = [0.8, 1, 1.2][lv - 1];
+      const range = towerRange(c), res = r => (SG.ENEMY[r.type].res || {})[bal ? "bolt" : "rock"] || 1;
+      const inRange = raiders.filter(r => active(r) && r.x > 10.6 && Math.hypot(r.x - cx, r.y - cy) < range);
       if (!inRange.length) continue;
-      const tgt = bal ? inRange.sort((a, b) => (pri[b.type] - pri[a.type]) || (a.x - b.x))[0]
-        : inRange.sort((a, b) => (b.state === "climb") - (a.state === "climb") || a.x - b.x)[0];
-      // catapults: slow, lobbed rocks that miss more often and take 2 or 3 hits to stop a raider (more for big ones)
-      const miss = Math.random() < (bal ? (100 - c.q) / 200 : 0.08 + (100 - c.q) / 150);
+      // ballistas: the biggest threat their bolts can hurt; catapults: whoever is climbing, then whoever is closest to getting in
+      const sc = r => res(r) < 0.5 ? pri[r.type] - 10 : pri[r.type]; // bolts that would bounce off go last
+      const tgt = bal ? inRange.sort((a, b) => (sc(b) - sc(a)) || (a.left - b.left))[0]
+        : inRange.sort((a, b) => (b.state === "climb") - (a.state === "climb") || a.left - b.left)[0];
+      // catapults: slow, lobbed rocks that miss more often (fast runners more still) and take 2 or 3 hits to stop a raider
+      const dodge = !bal && tgt.state === "walk" ? SG.ENEMY[tgt.type].dodge || 0 : 0;
+      const miss = Math.random() < (bal ? (100 - c.q) / 200 : 0.08 + (100 - c.q) / 150 + dodge);
       c.ang = Math.atan2((tgt.y - cy) * 16 + (tgt.x - cx) * 16, (tgt.x - cx) * 32 - (tgt.y - cy) * 32);
       if (bal) {
-        c.t = 1.3 * (2 - c.q / 100) * rate; c.pull = 1;
-        rocks.push({ bolt: true, fx: cx, fy: cy, tx: tgt.x + (miss ? 0.8 : 0), ty: tgt.y + (miss ? -0.6 : 0), t: 0, dur: 0.35, target: miss ? null : tgt, dmg: 2 * hit, pierce: lv >= 3 });
+        c.t = 1.0 * (2 - c.q / 100) * rate; c.pull = 1;
+        rocks.push({ bolt: true, fx: cx, fy: cy, tx: tgt.x + (miss ? 0.8 : 0), ty: tgt.y + (miss ? -0.6 : 0), t: 0, dur: 0.3, target: miss ? null : tgt, dmg: BOLT_DMG * hit, kind: "bolt", pierce: lv >= 3 });
         S.pick();
       } else {
-        c.t = 2.6 * (2 - c.q / 100) * rate; c.arm = 1;
-        // a rock crushes rams, siege towers and catapults (slow wooden targets) twice as hard
-        const heavy = ["ram", "siege", "ecat"].includes(tgt.type);
-        rocks.push({ fx: cx, fy: cy, tx: tgt.x + (miss ? 1.2 : 0), ty: tgt.y + (miss ? 0.6 : 0), t: 0, dur: 0.8, target: miss ? null : tgt, dmg: CAT_DMG * hit * (heavy ? 2 : 1), splash: true, crater: lv >= 3 });
+        c.t = 1.8 * (2 - c.q / 100) * rate; c.arm = 1;
+        rocks.push({ fx: cx, fy: cy, tx: tgt.x + (miss ? 1.2 : 0), ty: tgt.y + (miss ? 0.6 : 0), t: 0, dur: 0.8, target: miss ? null : tgt, dmg: CAT_DMG * hit, kind: "rock", splash: true, crater: lv >= 3 });
         S.thud();
       }
     }
   }
-  function hitEnemy(r, dmg) {
-    r.hp -= dmg; r.dizzy = 0.6;
+  function hitEnemy(r, dmg, kind) {
+    let k = kind ? (SG.ENEMY[r.type].res || {})[kind] || 1 : 1;
+    // armour: a set amount off each hit (at least a quarter still gets through)
+    if (r.trait === "armour") { const hit = Math.max(dmg * k - armourOf(), dmg * k * 0.25); k = hit / dmg; if (k < 0.5 && Math.random() < 0.25) { const q = I.toScreen(r.x, r.y, 64); FX.float("Clank", q[0], q[1], "#c9d4da", 15); } }
+    r.hp -= dmg * k; r.dizzy = 0.6; r.since = 0;
     const p = I.toScreen(r.x, r.y, 50);
     if (r.hp <= 0) { r.state = "flee"; r.flee = true; r.dizzy = 1.5; stopRaider(r, true); }
-    else { FX.float("Hit!", p[0], p[1], "#fff", 16); S.bonk(); }
+    else { if (k >= 0.5 || Math.random() < 0.35) FX.float(k < 0.5 ? (kind === "bolt" && SG.ENEMY[r.type].res.bolt ? "Bounced off" : "Barely hurt") : k > 1.5 ? "Crunch!" : "Hit!", p[0], p[1], k < 0.5 ? "#c9d4da" : "#fff", 16); S.bonk(); }
   }
   function stopRaider(r, byRock) {
     roundStats.stopped++;
@@ -1339,7 +1446,7 @@
   }
   function breakDecoy(dec) {
     decoys.splice(decoys.indexOf(dec), 1);
-    const p = I.toScreen(13.7, dec.slot * 2 + 1, 20);
+    const p = I.toScreen(DECOY_X, dec.slot * 2 + 1, 20);
     FX.emit("plank", p[0], p[1], 4); FX.emit("chip", p[0], p[1], 8); S.crack();
     FX.float("Decoy down", p[0], p[1] - 30, "#fff", 16);
     for (const r of raiders) if (r.state === "decoy" && r.slot === dec.slot) r.state = "walk";
@@ -1463,12 +1570,16 @@
     }
     TOWERS.forEach(T => { if (T.out) items.push({ key: T.x + T.y + 0.5, draw: () => I.drawSprite(ctx, A.pad(), T.x, T.y, 0) }); });
     cats.forEach(c => { const T = TOWERS[c.spot]; items.push({ key: T.x + T.y + 1.8, draw: () => drawCat(c) }); });
-    decoys.forEach(d => items.push({ key: 13.6 + d.slot * 2 + 1, draw: () => drawDecoy(d) }));
+    decoys.forEach(d => items.push({ key: DECOY_X + d.slot * 2 + 1, draw: () => drawDecoy(d) }));
     players.forEach(pl => items.push({ key: pl.x + pl.y, draw: () => drawPlayer(pl) }));
-    raiders.forEach(r => items.push({ key: r.x + r.y, draw: () => { drawRaider(r); hpBar(r); } }));
+    // the drawings face left (or right when fleeing); flip one that walks the other way along the road
+    raiders.forEach(r => items.push({ key: r.x + r.y, draw: () => {
+      const flip = !!r.faceR !== !!r.flee && r.state !== "climb";
+      if (flip) { const p = I.toScreen(r.x, r.y, 0); ctx.save(); ctx.translate(p[0] * 2, 0); ctx.scale(-1, 1); }
+      drawRaider(r); if (flip) ctx.restore(); hpBar(r); } }));
     function hpBar(r) {
       // a hit enemy shows what is left of it, so it is clear it takes more than one rock
-      const max = SG.ENEMY[r.type].hp; if (!active(r) || r.hp >= max) return;
+      const max = r.max || SG.ENEMY[r.type].hp; if (!active(r) || r.hp >= max) return;
       const p = I.toScreen(r.x, r.y, 0), w = 30, f = Math.max(0, r.hp / max);
       ctx.fillStyle = "rgba(40,26,14,.8)"; ctx.fillRect(p[0] - w / 2 - 2, p[1] + 7, w + 4, 7);
       ctx.fillStyle = f > 0.5 ? "#9be89b" : f > 0.25 ? "#ffd166" : "#ff6b5b"; ctx.fillRect(p[0] - w / 2, p[1] + 9, w * f, 3);
@@ -1529,8 +1640,8 @@
     }
   }
   function drawDecoy(d) {
-    I.drawSprite(ctx, A.decoy(d.species, d.bucket), 13.1, d.slot * 2 + 0.5, 0);
-    if (phase === "defend" && d.hp < d.max) { const p = I.toScreen(13.6, d.slot * 2 + 1, 86); bar(p[0], p[1], d.hp / d.max); }
+    I.drawSprite(ctx, A.decoy(d.species, d.bucket), DECOY_X - 0.5, d.slot * 2 + 0.5, 0);
+    if (phase === "defend" && d.hp < d.max) { const p = I.toScreen(DECOY_X, d.slot * 2 + 1, 86); bar(p[0], p[1], d.hp / d.max); }
   }
   function bar(x, y, f) {
     ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(x - 16, y, 32, 5);
@@ -1633,6 +1744,7 @@
       }
     }
     if (phase === "place" || midPlace) drawTargets();
+    if (info && info.tower != null) { const c = cats.find(c => c.spot === info.tower); if (c) rangeRing(TOWERS[c.spot].x + 0.9, TOWERS[c.spot].y + 0.9, towerRange(c), 0.85, "255,209,102"); }
     if (phase === "build") drawRepairs();
     const gs = players.map(pl => as(pl, guideTarget));
     gs.forEach((g, i) => {
@@ -1901,17 +2013,28 @@
     ctx.fillStyle = "#3ab54a"; A.rr(ctx, 690, 498, 136, 34, 9); label("Place for me (A)", 758, 521, "#fff", 15);
     ctx.textAlign = "center"; label("Click a defense, then a yellow spot. What you don't place is kept for later.", W / 2, 444, "#fff", 15);
     ctx.font = "800 12px Nunito"; ctx.textAlign = "left"; ctx.fillStyle = "#fff";
-    ctx.fillText("Click a tower to sell it.", 690, 478);
+    ctx.fillText("Click a tower to see its range or sell it.", 690, 478);
   }
   function drawTargets() {
     const def = placeQ[placeSel]; if (!def) return;
     const b = 1 + Math.sin(clock * 6) * 0.15, ht = heldTarget();
     if (ht) { ctx.fillStyle = "rgba(255,209,102,.45)"; ctx.beginPath(); ctx.ellipse(ht.x, ht.y, 30, 15, 0, 0, 7); ctx.fill(); }
+    // placing a tower: the range it would have at each spot (bright under the pointer), and the towers already up, faint
+    if (SD.RECIPES[def.type].where === "tower") {
+      const px = held ? wx(held.x) : hover ? wx(hover.x) : -1e9, py = held ? wy(held.y) : hover ? wy(hover.y) : -1e9;
+      for (const c of cats) rangeRing(TOWERS[c.spot].x + 0.9, TOWERS[c.spot].y + 0.9, towerRange(c), 0.25, "255,255,255");
+      const ts = targets(def), near = ts.find(t => Math.hypot(px - t.x, py - t.y) < 34);
+      for (const t of ts) {
+        const c = cats.find(c => c.spot === t.spot), lv = c ? (c.lv || 1) + 1 : 1, T = TOWERS[t.spot];
+        rangeRing(T.x + 0.9, T.y + 0.9, towerRange({ kind: def.type, lv, q: c ? (c.q * (lv - 1) + def.str) / lv : def.str }), t === near ? 0.9 : 0.3, "255,209,102");
+      }
+    }
     for (const t of targets(def)) {
       ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(t.x, t.y, 26 * b, 13 * b, 0, 0, 7); ctx.stroke();
       ctx.strokeStyle = "rgba(60,40,20,.6)"; ctx.lineWidth = 1.5; ctx.stroke();
       if (t.up) { ctx.textAlign = "center"; label("Level " + t.up, t.x, t.y - 18, "#ffd166", 14); }
       if (t.swap) { ctx.textAlign = "center"; label("Replace " + Math.round(100 * t.swap.hp / t.swap.max) + "%", t.x, t.y - 18, "#ffd166", 14); }
+      if (t.swapPost) { ctx.textAlign = "center"; label("Replace post " + Math.round(100 * postLife(t.s.post)) + "%", t.x, t.y - 18, "#ffd166", 14); }
     }
   }
   function gearRow() {
@@ -1966,7 +2089,7 @@
     }
     if (phase === "defend" && stations.layout.board && !stations.layout.done && !layoutGame) startLayout();
     if (!paused) { updateClose(dt); FX.update(dt); }
-    if (!bg) bg = makeBg();
+    if (!bg) { bg = makeBg(); miniBg = null; }
     moveCam(dt);
     const [ox, oy] = FX.offset();
     ctx.setTransform(RES, 0, 0, RES, 0, 0);
@@ -1974,7 +2097,7 @@
     ctx.drawImage(bg, -BGX, -BGY, bg.w, bg.h); SD.Scene.clockHands(ctx); drawWorld(); FX.draw(ctx); drawOverlays();
     ctx.restore();
     if (cfg.scen.rain && phase !== "shop") SG.rain(ctx, clock);
-    drawHud(); drawClose(); drawBanner(dt);
+    drawHud(); drawMini(); drawClose(); drawBanner(dt);
     if (fortView) drawFortView();
     drawInfo(dt); drawTouch(); drawHeld();
     if (sellAsk != null) drawSellBox(); // on top of the banner
@@ -1986,14 +2109,59 @@
   const SHOP_CAM = { x: -208, y: -96, z: 1 }, FORT_CAM = { x: 0, y: 0, z: 1 }, RAID_CAM = { x: -150, y: -82, z: 0.84 };
   const cam = SD.cam = { x: SHOP_CAM.x, y: SHOP_CAM.y, z: 1 };
   // While placing and during the raid, drag the map or scroll to look around (pan, kept inside PAN)
-  const pan = { x: 0, y: 0 }, PAN = { x0: -100, x1: 120, y0: -40, y1: 110 };
+  const pan = { x: 0, y: 0 }, PAN = { x0: -140, x1: 260, y0: -60, y1: 200 };
   let drag = null;
   const canPan = () => !!fortView || phase === "build" || phase === "place" || phase === "defend";
+  const baseCam = () => phase === "place" || fortView ? FORT_CAM : phase === "defend" || midPlace ? RAID_CAM : SHOP_CAM;
   function panBy(dx, dy) {
     pan.x = Math.max(PAN.x0, Math.min(PAN.x1, pan.x + dx)); pan.y = Math.max(PAN.y0, Math.min(PAN.y1, pan.y + dy));
+    // and keep the view on the drawn background
+    const b = baseCam();
+    pan.x = Math.max(-BGX - b.x, Math.min(W + BGR - W / b.z - b.x, pan.x)); pan.y = Math.max(-BGY - b.y, Math.min(H + BGB - H / b.z - b.y, pan.y));
   }
+  // ---------- Mini map (top right): the shop, the road, towers and enemies; click or drag it to move the view there ----------
+  const MM = [770, 52, 182, 100], MW = { x0: -170, y0: -20, x1: 1040, y1: 640 };
+  const mk = Math.min(MM[2] / (MW.x1 - MW.x0), MM[3] / (MW.y1 - MW.y0));
+  const miniOn = () => canPan() && phase !== "title" && phase !== "summary" && !layoutGame;
+  const toMini = (x, y) => [MM[0] + (x - MW.x0) * mk, MM[1] + (y - MW.y0) * mk];
+  let miniBg = null;
+  function makeMini() {
+    const [c, g] = I.canvas(MM[2], MM[3]);
+    g.fillStyle = "#6cbd4c"; g.fillRect(0, 0, MM[2], MM[3]);
+    const q = pts => { g.beginPath(); pts.forEach(([x, y], i) => { const p = I.toScreen(x, y, 0), a = (p[0] - MW.x0) * mk, b = (p[1] - MW.y0) * mk; i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); g.fill(); };
+    const rect = (x0, y0, x1, y1) => q([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+    for (const [x0, x1] of [cfg.scen.river && [14.3, 15.5], cfg.scen.moat && [10.55, 11.45]].filter(Boolean)) { g.fillStyle = "#3f9fd6"; rect(x0, -7, x1, 13); }
+    g.fillStyle = "#eec27f"; rect(X0, 0, 10, 10);
+    g.fillStyle = "#7a5434"; rect(X0, -0.3, 10, 0); rect(X0 - 0.3, 0, X0, 10);
+    g.fillStyle = "#e6b878"; for (const [x0, y0, x1, y1] of SG.roadStrips(laneSlots().map(s => s.i))) rect(x0, y0, x1, y1);
+    g.fillStyle = "#5a3b22"; for (const s of laneSlots()) rect(9.9, s.i * 2 + 0.4, 10.4, s.i * 2 + 1.6);
+    return c;
+  }
+  function drawMini() {
+    if (!miniOn()) return;
+    if (!miniBg) miniBg = makeMini();
+    const [x, y, w, h] = MM;
+    ctx.fillStyle = "rgba(40,26,14,.85)"; A.rr(ctx, x - 4, y - 4, w + 8, h + 8, 8);
+    ctx.drawImage(miniBg, x, y, w, h);
+    const dot = (tx, ty, r, col) => { const p = I.toScreen(tx, ty, 0), m = toMini(p[0], p[1]); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(m[0], m[1], r, 0, 7); ctx.fill(); };
+    for (const T of TOWERS) dot(T.x + 0.9, T.y + 0.9, 2.6, "rgba(90,80,70,.8)");
+    for (const c of cats) dot(TOWERS[c.spot].x + 0.9, TOWERS[c.spot].y + 0.9, 3.6, c.kind === "ballista" ? "#3c8dd6" : "#ffd166");
+    for (const d of decoys) dot(DECOY_X, d.slot * 2 + 1, 2.4, "#c9a26a");
+    for (const r of raiders) if (active(r)) dot(r.x, r.y, ["ram", "siege", "ecat"].includes(r.type) ? 3 : 2, "#ff3b2f");
+    for (const pl of players) dot(pl.x, pl.y, 2.4, "#fff");
+    // the part of the world on screen
+    const a = toMini(cam.x, cam.y), b = toMini(cam.x + W / cam.z, cam.y + H / cam.z);
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); ctx.restore();
+  }
+  // centre the view on the point of the mini map under (mx, my)
+  function miniGo(mx, my) {
+    const wxp = MW.x0 + (mx - MM[0]) / mk, wyp = MW.y0 + (my - MM[1]) / mk, b = baseCam();
+    pan.x = 0; pan.y = 0; panBy(wxp - W / b.z / 2 - b.x, wyp - H / b.z / 2 - b.y);
+  }
+  const inMini = (mx, my) => miniOn() && mx > MM[0] - 4 && mx < MM[0] + MM[2] + 4 && my > MM[1] - 4 && my < MM[1] + MM[3] + 4;
   function moveCam(dt) {
-    const b = phase === "place" || fortView ? FORT_CAM : phase === "defend" || midPlace ? RAID_CAM : SHOP_CAM, on = canPan();
+    const b = baseCam(), on = canPan();
     const t = { x: b.x + (on ? pan.x : 0), y: b.y + (on ? pan.y : 0), z: b.z }, k = Math.min(1, dt * (drag && drag.on ? 14 : 3.5));
     cam.x += (t.x - cam.x) * k; cam.y += (t.y - cam.y) * k; cam.z += (t.z - cam.z) * k;
     if (Math.abs(t.x - cam.x) < 0.5 && Math.abs(t.y - cam.y) < 0.5 && Math.abs(t.z - cam.z) < 0.002) { cam.x = t.x; cam.y = t.y; cam.z = t.z; }
@@ -2008,6 +2176,7 @@
     if (held && e.pointerId === held.id) { [held.x, held.y] = evXY(e); if (Math.hypot(held.x - held.ox, held.y - held.oy) > 8) held.moved = true; return; }
     if (stick && e.pointerId === stick.id) { [stick.x, stick.y] = evXY(e); if (Math.hypot(stick.x - stick.ox, stick.y - stick.oy) > 10) stick.moved = true; return; }
     { const r = cv.getBoundingClientRect(); hover = { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
+    if (drag && drag.mini && (e.buttons & 1)) { miniGo(hover.x, hover.y); return; }
     if (!drag || !(e.buttons & 1) || !canPan()) { drag = null; return; }
     const r = cv.getBoundingClientRect(), sx = W / r.width, dx = (e.clientX - drag.x) * sx, dy = (e.clientY - drag.y) * sx;
     if (!drag.on && Math.hypot(dx, dy) > 6) drag.on = true;
@@ -2113,7 +2282,7 @@
     if (layoutGame) { const i = layoutHit(mx, my); if (i >= 0) SD.Coop.send("in", { pick: i }); return; }
     if (midPlace) { SD.Coop.send("in", { mid: [Math.round(mx), Math.round(my), Math.round(wx(mx)), Math.round(wy(my))] }); return; }
     if (sellAsk != null) { sellClick(mx, my); return; }
-    if ((phase === "build" || phase === "place") && !(phase === "place" && placeHit(mx, my))) { const c = towerAt(mx, my); if (c) { sellAsk = c.spot; S.tick(); return; } }
+    if (sellBtnHit(mx, my)) return;
     info = null;
     if (phase !== "title" && my > 46 && my < 456 && !(phase === "place" && placeHit(mx, my))) { const inf = inspectAt(mx, my); if (inf) { info = inf; S.tick(); return; } }
     if (shopOn() && recipeAt(mx, my)) { SD.Coop.send("in", { recipe: recipeAt(mx, my) }); return; }
@@ -2138,7 +2307,7 @@
     if (midPlace && m.midAuto) midAuto();
     if (midPlace && m.midKeep) midKeep();
     if (m.placeMade != null && !midPlace) placeFromMade(m.placeMade);
-    if (m.sell != null && (phase === "build" || phase === "place") && cats.some(c => c.spot === m.sell)) { sellAsk = m.sell; sellTower(); }
+    if (m.sell != null && phase !== "summary" && cats.some(c => c.spot === m.sell)) { sellAsk = m.sell; sellTower(); }
     if (midPlace && m.mid) {
       // the friend's camera may differ: tray and button by screen px, spots by their world px
       const [mx, my, px, py] = m.mid;
@@ -2184,6 +2353,6 @@
     sell: spot => { sellAsk = spot; sellTower(); }, askSell: spot => { sellAsk = spot; },
     placeAll: () => { autoPlaceAll(); raidNow(); }, kept: () => kept, targets: () => placeQ[placeSel] ? targets(placeQ[placeSel]) : [], placeClick,
     speed: n => { if (n) speed = n; return speed; },
-    defs: () => ({ slots, cats, decoys, pile: pile.length, raiders, hearts }), repair: (i, dt) => { players[0].x = repairSpot(laneSlots()[i])[0]; players[0].y = repairSpot(laneSlots()[i])[1]; repairCheck(dt || 2); }
+    defs: () => ({ slots, cats, decoys, pile: pile.length, raiders, hearts }), bgCanvas: () => bg, infoBtn: () => info && info.btn, sim: sec => { let n = 0; while (n < sec * 30 && phase === "defend") { updateDefend(1 / 30); n++; } return n / 30; }, repair: (i, dt) => { players[0].x = repairSpot(laneSlots()[i])[0]; players[0].y = repairSpot(laneSlots()[i])[1]; repairCheck(dt || 2); }
   };
 })();
