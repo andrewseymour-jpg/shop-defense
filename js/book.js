@@ -55,6 +55,10 @@
     jig: "A jig holds parts in the right place, so every build comes out the same."
   };
 
+  const TOWER_WORDS = {
+    catapult: "Throws rocks far, but slowly. Put another catapult on the same spot to level it up. Level 3 rocks leave craters that slow raiders. At Level 4 you pick one upgrade, and Level 5 makes it better.",
+    ballista: "Shoots bolts quickly, but not as far. Put another ballista on the same spot to level it up. Level 3 bolts hit two raiders. At Level 4 you pick one upgrade, and Level 5 makes it better."
+  };
   let tab = "badges";
   function open(G, onClose) {
     tab = "badges"; render(G);
@@ -70,7 +74,8 @@
     body.innerHTML = `<div class="tabs">
       <button data-t="badges" class="${tab === "badges" ? "on" : ""}">Badges ${nB}/${SD.Hook.BADGES.length}</button>
       <button data-t="tools" class="${tab === "tools" ? "on" : ""}">Tools ${nT}/${START.length + SD.UPGRADES.length}</button>
-      <button data-t="fixes" class="${tab === "fixes" ? "on" : ""}">Fixes ${nF}/${Object.keys(SD.FAULTS).length}</button></div>`;
+      <button data-t="fixes" class="${tab === "fixes" ? "on" : ""}">Fixes ${nF}/${Object.keys(SD.FAULTS).length}</button>
+      <button data-t="towers" class="${tab === "towers" ? "on" : ""}">Tower upgrades</button></div>`;
     body.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { tab = b.dataset.t; render(G); });
     const grid = document.createElement("div"); grid.className = "bookGrid";
     if (tab === "badges") for (const b of SD.Hook.BADGES) {
@@ -94,6 +99,15 @@
         else d.insertAdjacentHTML("beforeend", `<div class="blank">?</div><small>Not seen yet</small>`);
         grid.appendChild(d);
       }
+    }
+    // Towers: Levels 1 to 3, then the three Level 4 paths. Point at (or tap) a path to read what it does.
+    if (tab === "towers") for (const kind of ["catapult", "ballista"]) {
+      const R = SD.RECIPES[kind], open = G.level >= R.round, d = document.createElement("div"); d.className = "entry tower" + (open ? "" : " locked");
+      d.appendChild(SD.towerPic(kind));
+      d.insertAdjacentHTML("beforeend", `<b>${R.name}${open ? "" : " (Level " + R.round + ")"}</b><small>${TOWER_WORDS[kind]}</small>
+        <div class="paths">${SD.TOWER_PATHS[kind].map((p, i) => `<button class="pathChip" style="background:${p.col}" data-tip="${p.more}"><span>${i + 1}</span>${p.name}</button>`).join("")}</div>
+        <small class="dim">Point at or tap an upgrade to read about it</small>`);
+      grid.appendChild(d);
     }
     body.appendChild(grid);
   }

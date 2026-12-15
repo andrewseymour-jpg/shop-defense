@@ -39,8 +39,8 @@
   const towerRange = c => (c.kind === "ballista" ? 3.2 : 4.6) + 0.4 * ((c.lv || 1) - 1) + (c.q || 0) / 200;
   // Level 4 and 5: a tower takes one of three paths (picked in a box when it reaches Level 4; Level 5 makes it stronger).
   const PATHS = {
-    catapult: [{ id: "fast", name: "Quick loader", say: "Throws much faster", col: "#3c8dd6" }, { id: "power", name: "Big stone", say: "Hits much harder", col: "#d9483b" }, { id: "splash", name: "Scatter shot", say: "Hits everyone near the rock", col: "#3aa55a" }],
-    ballista: [{ id: "fast", name: "Repeater", say: "Shoots much faster", col: "#3c8dd6" }, { id: "power", name: "Heavy bolt", say: "Hits harder. Goes through shields and armour", col: "#d9483b" }, { id: "pierce", name: "Long bolt", say: "Goes through more raiders in a row", col: "#3aa55a" }]
+    catapult: [{ id: "fast", name: "Quick loader", say: "Throws much faster", col: "#3c8dd6", more: "Level 4 throws about one and a half times as fast. Level 5 throws twice as fast. Good when lots of raiders come." }, { id: "power", name: "Big stone", say: "Hits much harder", col: "#d9483b", more: "Level 4 rocks hit 30% harder, Level 5 rocks 55% harder. Big hits get past armour. Good on armoured raiders and rams." }, { id: "splash", name: "Scatter shot", say: "Hits everyone near the rock", col: "#3aa55a", more: "The rock hurts everyone close by, almost as much as the one it lands on. Level 5 covers a bigger area. Good when raiders bunch up." }],
+    ballista: [{ id: "fast", name: "Repeater", say: "Shoots much faster", col: "#3c8dd6", more: "Level 4 shoots about one and a half times as fast. Level 5 shoots twice as fast. Good on runners and lots of raiders." }, { id: "power", name: "Heavy bolt", say: "Hits harder. Goes through shields and armour", col: "#d9483b", more: "Bolts hit harder and get past shields, roofs and armour. Level 5 does both even more. Good on shield raiders, armour and rams." }, { id: "pierce", name: "Long bolt", say: "Goes through more raiders in a row", col: "#3aa55a", more: "Each bolt goes on through 3 raiders in a row. Level 5: 4 in a row. Good when raiders walk close together." }]
   };
   const pathOf = c => c.path && (PATHS[c.kind] || []).find(p => p.id === c.path);
   // a tower at Level 4 or 5 still waiting for its path (the pick box shows for it)
@@ -1775,19 +1775,27 @@
       ctx.fillStyle = "#4a3422"; ctx.beginPath(); ctx.ellipse(p[0], p[1] + 1, 14, 6, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     }
   }
-  function drawCatBody(c) {
-    const T = TOWERS[c.spot];
+  function drawCatBody(c, g = ctx, T = TOWERS[c.spot]) {
     if (c.kind === "ballista") {
-      I.drawSprite(ctx, A.ballistaBase(c.species), T.x, T.y, 0);
-      const p = I.toScreen(T.x + 1, T.y + 1, 36); A.ballistaTop(ctx, p[0], p[1], c.ang, c.pull, c.species); return;
+      I.drawSprite(g, A.ballistaBase(c.species), T.x, T.y, 0);
+      const p = I.toScreen(T.x + 1, T.y + 1, 36); A.ballistaTop(g, p[0], p[1], c.ang, c.pull, c.species); return;
     }
-    I.drawSprite(ctx, A.catapultBase(c.species), T.x, T.y, 0);
+    I.drawSprite(g, A.catapultBase(c.species), T.x, T.y, 0);
     const piv = I.toScreen(T.x + 1, T.y + 0.9, 38), ang = -0.4 - c.arm * 1.6;
     const tip = [piv[0] + Math.cos(ang) * 34, piv[1] + Math.sin(ang) * 34];
-    ctx.lineCap = "round"; ctx.strokeStyle = I.OL; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(piv[0] - Math.cos(ang) * 12, piv[1] - Math.sin(ang) * 12); ctx.lineTo(tip[0], tip[1]); ctx.stroke();
-    ctx.strokeStyle = "#b07a46"; ctx.lineWidth = 5; ctx.stroke();
-    ctx.fillStyle = "#7a4a24"; ctx.beginPath(); ctx.arc(tip[0], tip[1], 8, 0, 7); ctx.fill(); ctx.strokeStyle = I.OL; ctx.lineWidth = 2.4; ctx.stroke();
+    g.lineCap = "round"; g.strokeStyle = I.OL; g.lineWidth = 10; g.beginPath(); g.moveTo(piv[0] - Math.cos(ang) * 12, piv[1] - Math.sin(ang) * 12); g.lineTo(tip[0], tip[1]); g.stroke();
+    g.strokeStyle = "#b07a46"; g.lineWidth = 5; g.stroke();
+    g.fillStyle = "#7a4a24"; g.beginPath(); g.arc(tip[0], tip[1], 8, 0, 7); g.fill(); g.strokeStyle = I.OL; g.lineWidth = 2.4; g.stroke();
   }
+  // a tower drawn on its own, for the shop book
+  function towerPic(kind) {
+    const [cv, g] = I.canvas(150, 110), o = I.toScreen(0, 0, 0);
+    g.fillStyle = "#eef3f6"; g.fillRect(0, 0, 150, 110);
+    g.translate(75 - o[0], 30 - o[1]);
+    drawCatBody({ kind, species: "oak", ang: Math.PI * 0.8, pull: 0, arm: 0 }, g, { x: 0, y: 0 });
+    return cv;
+  }
+  SD.towerPic = towerPic; SD.TOWER_PATHS = PATHS;
   // Player 2 wears its own colours so the two are easy to tell apart
   const P2_LOOK = { shirt: "#8e44ad", apron: "#4a6a9a", hat: "hatCap", hatCol: "#3c8dd6" };
   const P_COL = ["#ffd166", "#8fd3ff"];
