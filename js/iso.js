@@ -59,9 +59,17 @@ window.SD = window.SD || {};
   }
   // Drawing resolution: the game is laid out at 960 x 540 but drawn RES times sharper, so it stays crisp when the
   // page is scaled up (full screen). Picked once from the screen size; at most 2 so Chromebooks aren't overworked.
+  // Graphics: Full or Lite (SD.Gfx, kept per computer in localStorage sd_gfx). Lite draws at RES 1 (from the next load),
+  // 30 frames a second and fewer particles, words and water glints. With no choice made, a slow computer switches to Lite.
+  const Gfx = SD.Gfx = {
+    pick: (() => { try { return localStorage.getItem("sd_gfx"); } catch (e) { return null; } })(),
+    get lite() { return this.pick === "lite" || this.auto; }, auto: false,
+    set(lite) { this.pick = lite ? "lite" : "full"; this.auto = false; try { localStorage.setItem("sd_gfx", this.pick); } catch (e) {} }
+  };
   const RES = (() => {
     const q = parseFloat(new URLSearchParams(location.search).get("res"));   // ?res=1 for slow computers
     if (q >= 1 && q <= 2) return q;
+    if (Gfx.pick === "lite") return 1;
     const k = Math.min(screen.width / 990, screen.height / 570) * (window.devicePixelRatio || 1);
     return k <= 1.1 ? 1 : k <= 1.6 ? 1.5 : 2;
   })();

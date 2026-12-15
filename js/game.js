@@ -264,7 +264,7 @@
     SD.OPEN = openSteps();
     // stations that open this wave get named in the banner
     const fresh = Object.keys(ST).filter(k => ST[k].stage === stage() && owned(k)).map(k => ST[k].label || tool(k).name);
-    // and new defenses to build (pick them with 1-6 or the buttons at the top)
+    // and new defenses to build (pick them with 1-7 or the buttons at the top)
     const ids = Object.keys(SD.RECIPES), newDef = G.wave === 1 && G.level <= 5 ? ids.filter(id => SD.RECIPES[id].round === G.level && recipeOpen(id)) : [];
     const parts = [];
     if (fresh.length) parts.push("New: " + fresh.join(", "));
@@ -341,8 +341,8 @@
   const SPEEDS = [1, 2, 5], SPX = 772;
   function setSpeed(n) { if (!SPEEDS.includes(n)) return; if (guest) { SD.Coop.send("in", { speed: n }); return; } speed = n; S.tick(); }
   const nextSpeed = () => SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
-  const KEYS_HELP = () => guest || remote ? "Arrows: move. Touch a station or press Space to use it. 1-6: what to build. Enter: raid."
-    : "Arrows or WASD: move. Walk into a station (or press Space) to use it. 1-6: what to build. Enter: raid.";
+  const KEYS_HELP = () => guest || remote ? "Arrows: move. Touch a station or press Space to use it. 1-7: what to build. Enter: raid."
+    : "Arrows or WASD: move. Walk into a station (or press Space) to use it. 1-7: what to build. Enter: raid.";
   function openMenu() {
     if (SD.UI.busy()) return;
     const online = !!(guest || remote);
@@ -1110,6 +1110,7 @@
   // a tower's range, drawn on the ground (a circle in tiles looks like a flat ellipse)
   function rangeRing(cx, cy, R, a, col) {
     const p = I.toScreen(cx, cy, 0), rx = R * 32 * Math.SQRT2, ry = R * 16 * Math.SQRT2;
+    if (SD.Gfx.lite) { ctx.strokeStyle = `rgba(${col},${a.toFixed(3)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p[0], p[1], rx, ry, 0, 0, 7); ctx.stroke(); return; }
     ctx.fillStyle = `rgba(${col},${(a * 0.3).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(p[0], p[1], rx, ry, 0, 0, 7); ctx.fill();
     ctx.strokeStyle = `rgba(40,26,14,${(a * 0.6).toFixed(3)})`; ctx.lineWidth = 5; ctx.setLineDash([12, 8]); ctx.stroke();
     ctx.strokeStyle = `rgba(${col},${a.toFixed(3)})`; ctx.lineWidth = 3; ctx.stroke(); ctx.setLineDash([]);
@@ -1606,9 +1607,12 @@
   function drawWorld() {
     if (phase !== "build" || cam.x > -150) SG.water(ctx, cfg.scen, clock);
     const items = [];
+    // skip what is off screen (the shop while looking at the far road, the far road while building)
+    const vx0 = cam.x - 140, vx1 = cam.x + W / cam.z + 140, vy0 = cam.y - 40, vy1 = cam.y + H / cam.z + 200;
+    const vis = (x, y) => { const p = I.toScreen(x, y, 0); return p[0] > vx0 && p[0] < vx1 && p[1] > vy0 && p[1] < vy1; };
     for (const k in ST) {
       const s = ST[k];
-      items.push({ key: s.x + s.y + (s.w + s.d) / 2, draw: () => drawStation(k) });
+      if (vis(s.x + s.w / 2, s.y + s.d / 2)) items.push({ key: s.x + s.y + (s.w + s.d) / 2, draw: () => drawStation(k) });
     }
     for (const s of slots) {
       if (!s.gap) for (const y of [s.i * 2, s.i * 2 + 1]) items.push({ key: 10.15 + y + 0.5, draw: () => I.drawSprite(ctx, A.pal(), 10, y, 0) });
@@ -1618,13 +1622,13 @@
         if (s.post) items.push({ key: 11.2 + s.i * 2 + 1, draw: () => I.drawSprite(ctx, A.brace(s.post.species), 10, s.i * 2, 0) });
       }
     }
-    TOWERS.forEach(T => { if (T.out) items.push({ key: T.x + T.y + 0.5, draw: () => I.drawSprite(ctx, A.pad(), T.x, T.y, 0) }); });
-    cats.forEach(c => { const T = TOWERS[c.spot]; items.push({ key: T.x + T.y + 1.8, draw: () => drawCat(c) }); });
-    spikes.forEach(k => { const R = ROAD_SPOTS[k.spot]; items.push({ key: R.x + R.y - 0.3, draw: () => drawSpikes(k) }); });
+    TOWERS.forEach(T => { if (T.out && vis(T.x + 0.9, T.y + 0.9)) items.push({ key: T.x + T.y + 0.5, draw: () => I.drawSprite(ctx, A.pad(), T.x, T.y, 0) }); });
+    cats.forEach(c => { const T = TOWERS[c.spot]; if (vis(T.x + 0.9, T.y + 0.9)) items.push({ key: T.x + T.y + 1.8, draw: () => drawCat(c) }); });
+    spikes.forEach(k => { const R = ROAD_SPOTS[k.spot]; if (vis(R.x, R.y)) items.push({ key: R.x + R.y - 0.3, draw: () => drawSpikes(k) }); });
     decoys.forEach(d => items.push({ key: DECOY_X + d.slot * 2 + 1, draw: () => drawDecoy(d) }));
     players.forEach(pl => items.push({ key: pl.x + pl.y, draw: () => drawPlayer(pl) }));
     // the drawings face left (or right when fleeing); flip one that walks the other way along the road
-    raiders.forEach(r => items.push({ key: r.x + r.y, draw: () => {
+    raiders.forEach(r => vis(r.x, r.y) && items.push({ key: r.x + r.y, draw: () => {
       const flip = !!r.faceR !== !!r.flee && r.state !== "climb";
       if (flip) { const p = I.toScreen(r.x, r.y, 0); ctx.save(); ctx.translate(p[0] * 2, 0); ctx.scale(-1, 1); }
       drawRaider(r); if (flip) ctx.restore(); hpBar(r); } }));
@@ -2130,6 +2134,8 @@
   // ---------- Loop ----------
   let last = performance.now();
   function frame(now) {
+    if (SD.Gfx.lite && now - last < 28) { requestAnimationFrame(frame); return; } // Lite: 30 frames a second
+    watchSpeed(Math.min(1, (now - last) / 1000));
     const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
     if (paused) { /* menu open */ }
     else if (guest) guestFrame(dt);
@@ -2159,6 +2165,15 @@
     if (sellAsk != null) drawSellBox(); // on top of the banner
     if (layoutGame) drawLayoutGame(); SD.Hook.drawToasts(dt);
     requestAnimationFrame(frame);
+  }
+  // A slow computer (under about 22 frames a second for 8 s while playing) turns on Lite graphics, unless a choice was made
+  const speedW = { t: 0, n: 0, bad: 0 };
+  function watchSpeed(dt) {
+    if (SD.Gfx.pick || SD.Gfx.auto || paused || !(phase === "build" || phase === "defend")) return;
+    speedW.t += dt; speedW.n++;
+    if (speedW.t < 4) return;
+    speedW.bad = speedW.t / speedW.n > 0.046 ? speedW.bad + 1 : 0; speedW.t = speedW.n = 0;
+    if (speedW.bad >= 2) { SD.Gfx.auto = true; SD.Hook.toast("Lite graphics on", "So the game runs faster. Change it in the menu", "info"); }
   }
   // Camera: the whole shop while you build (and in the store), the fort for placing and the raid
   // During the raid the camera zooms out to show the shop and the fort together (RAID_CAM)

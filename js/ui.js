@@ -424,6 +424,7 @@
         <div class="row tRow">
           <button class="big alt" id="tClass">My class</button>
           <button class="big alt" id="tBook">Shop book</button>
+          <button class="big alt" id="tGfx" title="Lite runs faster on slow computers">Graphics: ${SD.Gfx.lite ? "Lite" : "Full"}</button>
         </div>
         ${fsBtn("tFull")}
         <div class="tFoot">Teacher? <a href="teacher.html">Open the teacher page</a></div>`;
@@ -433,6 +434,7 @@
       $("tClass").onclick = () => SD.UI.classPanel(G, render, () => play("quick"));
       $("tBook").onclick = () => SD.Book.open(G, () => { setKeys(keys); render(); });
       $("tFull").onclick = () => { fullscreen(); setTimeout(render, 300); };
+      $("tGfx").onclick = () => { SD.Gfx.set(!SD.Gfx.lite); location.reload(); }; // reload so the drawing size changes too
       setKeys(keys);
       setTimeout(() => { const b = $("tOne"); b && b.focus(); }, 30);
     }
@@ -509,6 +511,7 @@
     full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
     exitFull: '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>',
     sndOn: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/>',
+    gfx: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4M7 13l3-3 3 2 4-4"/>',
     sndOff: '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6"/>',
     arrow: '<path d="M12 21V8M6 13l6-7 6 7"/>',
     book: '<path d="M4 5c3-1 6-1 8 1v14c-2-2-5-2-8-1zM20 5c-3-1-6-1-8 1v14c2-2 5-2 8-1z"/>',
@@ -535,6 +538,7 @@
           ${mb("mGo", 0, "play", "Back to the game", "Esc")}
           ${mb("mSnd", 1, snd === "on" ? "sndOn" : "sndOff", "Sound: " + snd, "M")}
           ${mb("mArrow", 1, "arrow", "Helper arrow: " + (o.guide() ? "on" : "off"), "H")}
+          ${mb("mGfx", 1, "gfx", "Graphics: " + (SD.Gfx.lite ? "Lite" : "Full"), "G")}
           ${mb("mBook", 1, "book", "Shop book", "B")}
           ${mb("mClass", 1, "cls", "My class", "C")}
           ${o.home ? mb("mHome", 1, "home", "Home screen", "Q") : ""}
@@ -545,6 +549,8 @@
       $("mFull").onclick = () => { fullscreen(); setTimeout(render, 300); };
       $("mSnd").onclick = () => { SD.FX.toggleMute(); render(); };
       $("mArrow").onclick = () => { o.toggleGuide(); render(); };
+      // Lite: faster now; the drawing size changes the next time the game loads
+      $("mGfx").onclick = () => { SD.Gfx.set(!SD.Gfx.lite); render(); };
       $("mBook").onclick = () => SD.Book.open(SD.G, () => { setKeys(handler); render(); });
       $("mClass").onclick = () => { show("ovMenu", false); classPanel(o.G || SD.G, () => { show("ovMenu", true); setKeys(handler); render(); }); };
       if ($("mHome")) $("mHome").onclick = confirmHome;
@@ -623,6 +629,7 @@
       if (k === "f") { $("mFull").click(); return true; }
       if (k === "m") { $("mSnd").click(); return true; }
       if (k === "h") { $("mArrow").click(); return true; }
+      if (k === "g") { $("mGfx").click(); return true; }
       if (k === "b") { $("mBook").click(); return true; }
       return false;
     }

@@ -4,6 +4,7 @@
   const MAX = 320;
   let shake = 0;
   function emit(kind, sx, sy, n) {
+    if (SD.Gfx && SD.Gfx.lite && kind !== "confetti") n = Math.ceil(n / 2);
     for (let i = 0; i < n && parts.length < MAX; i++) {
       const p = { kind, x: sx, y: sy, vx: 0, vy: 0, life: 1, t: 0, r: 2 + Math.random() * 2, rot: Math.random() * 6 };
       if (kind === "shaving") { p.vx = (Math.random() - 0.5) * 90; p.vy = -60 - Math.random() * 60; p.col = Math.random() < 0.5 ? "#f2d199" : "#e3b877"; p.life = 0.9; }
@@ -16,7 +17,15 @@
       parts.push(p);
     }
   }
-  function float(text, sx, sy, col, size) { floats.push({ text, x: sx, y: sy, col: col || "#fff", size: size || 18, t: 0 }); }
+  // small hit words: one at a time in a spot (many towers make a lot of them); Lite skips the plainest ones
+  const MINOR = new Set(["Hit!", "Miss", "Clank", "Barely hurt", "Bounced off", "Crunch!"]), LITE_SKIP = new Set(["Hit!", "Miss", "Clank"]);
+  function float(text, sx, sy, col, size) {
+    if (MINOR.has(text)) {
+      if (SD.Gfx && SD.Gfx.lite && LITE_SKIP.has(text)) return;
+      if (floats.some(f => f.t < 0.35 && MINOR.has(f.text) && Math.abs(f.x - sx) < 40 && Math.abs(f.y - sy) < 30)) return;
+    }
+    floats.push({ text, x: sx, y: sy, col: col || "#fff", size: size || 18, t: 0 });
+  }
   function update(dt) {
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i]; p.t += dt;

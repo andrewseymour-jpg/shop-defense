@@ -139,7 +139,7 @@
     dirty = true; drawToast(tctx, dt);
   }
   function drawToast(ctx, dt) {
-    if (!cur && toasts.length) { cur = toasts.shift(); FX.S[cur.kind === "badge" ? "badge" : "fanfare"](); }
+    if (!cur && toasts.length) { cur = toasts.shift(); FX.S[cur.kind === "badge" ? "badge" : cur.kind === "info" ? "tick" : "fanfare"](); }
     if (!cur) return;
     cur.t += dt;
     const T = 2.8, k = Math.min(1, cur.t * 5, (T - cur.t) * 5);

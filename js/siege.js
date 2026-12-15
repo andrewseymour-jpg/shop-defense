@@ -128,6 +128,7 @@
   }
   // moving glints on the water (a handful of short strokes per frame)
   function water(ctx, sc, t) {
+    if (SD.Gfx.lite) return;
     for (const [x0, x1] of BANDS(sc)) {
       const r = rng(Math.round(x1 * 100));
       ctx.lineCap = "round"; ctx.lineWidth = 2;
@@ -148,7 +149,7 @@
   // Rain: streaks moving down, cheap to draw
   function rain(ctx, t) {
     ctx.strokeStyle = "rgba(200,225,255,.55)"; ctx.lineWidth = 1.5; ctx.beginPath();
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0, n = SD.Gfx.lite ? 30 : 70; i < n; i++) {
       const x = (i * 137.5 + t * 60) % 980 - 10, y = (i * 61.3 + t * 520) % 560 - 20;
       ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 14);
     }
