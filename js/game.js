@@ -59,7 +59,7 @@
   let fortView = null, info = null, kept = [], sellAsk = null, craters = [], midPlace = false, wadeTip = false, made = [], slots = freshSlots(), cats = [], yard = [], lumber = [], pile = [], raiders = [], rocks = [], drying = [], decoys = [], spikes = [];
   let cfg = null, placeSel = 0, endNote = null;
   let phase = "build", time = 0, clock = 0, hearts = 3, recipe = "wall", streak = 0, assembling = null, bin = 0;
-  let player, players = [], stations, coopStash = null, remote = null, guest = null, roundStats, snapshot, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
+  let player, players = [], stations, coopStash = null, remote = null, guest = null, roundStats, snapshot, tryId = 0, closeups = [], closeNow = null, banner = null, spawnQ = [], defendT = 0, warpDone = false;
   let ladderTip = false, lastGroup = 0, raiderId = 0, layoutGame = null, keys = {}, bg = null, placeQ = [], firstBoard = true, roundStartCoins = 0;
 
   function load() {
@@ -257,6 +257,7 @@
     if (G.level === 1 && G.wave === 1 && firstBoard && !retry) { player.carry = new SD.Board({}); firstBoard = false; }
     roundStats = { stopped: 0, broke: 0, clean: 0, close: 0, early: 0, patched: 0, power: false, t0: performance.now(), gear: false };
     roundStartCoins = G.coins;
+    tryId = Math.random(); // marks what is placed this try (kept after a lost wave)
     snapshot = JSON.stringify({ slots, cats: cats.map(c => ({ ...c })), yard, decoys, spikes, kept });
     if (!SD.RECIPES[recipe] || !recipeOpen(recipe)) recipe = "wall";
     bg = null;
@@ -945,18 +946,18 @@
     }
     if (t.kind === "road") {
       const hp = hpFor(def) * 0.8;
-      spikes.push({ spot: t.spot, hp, max: hp, str: def.str, species: def.species, bucket: bucketOf(def.str), faults: def.faults });
+      spikes.push({ at: tryId, spot: t.spot, hp, max: hp, str: def.str, species: def.species, bucket: bucketOf(def.str), faults: def.faults });
       return ROAD_SPOTS[t.spot];
     }
     if (t.kind === "field") {
       const hp = hpFor(def) * 0.7;
-      decoys.push({ slot: t.s.i, hp, max: hp, species: def.species, bucket: bucketOf(def.str), faults: def.faults, fastFault: def.fastFault });
+      decoys.push({ at: tryId, slot: t.s.i, hp, max: hp, species: def.species, bucket: bucketOf(def.str), faults: def.faults, fastFault: def.fastFault });
       return { x: DECOY_X, y: t.s.i * 2 + 1 };
     }
     const s = t.s;
     // a braced post can go up first: it braces the wall in that gap now, or the first one built there later
-    if (def.type === "post") { s.post = Object.assign(def, { life: 1 }); if (s.layers[0]) brace(s.layers[0]); return { x: 9.8, y: s.i * 2 + 1 }; }
-    const hp = hpFor(def) * (def.type === "gate" ? 1.6 : 1), L = { ...def, hp, max: hp, bucket: bucketOf(def.str), warped: false };
+    if (def.type === "post") { s.post = Object.assign(def, { life: 1, at: tryId }); if (s.layers[0]) brace(s.layers[0]); return { x: 9.8, y: s.i * 2 + 1 }; }
+    const hp = hpFor(def) * (def.type === "gate" ? 1.6 : 1), L = { ...def, hp, max: hp, bucket: bucketOf(def.str), warped: false, at: tryId };
     if (t.swap && s.layers.includes(t.swap)) { s.layers.splice(s.layers.indexOf(t.swap), 1); if (s.post && s.layers[0]) brace(s.layers[0]); }
     s.layers.push(L);
     if (s.post && s.layers[0] === L) brace(L);
@@ -1503,7 +1504,7 @@
     lines.push(["Coins this wave", "+" + (G.coins - roundStartCoins)]);
     let note = "", goal = null, title = null;
     if (!lost && (close || hearts === 1)) note = "Close! One more hit and they were in.";
-    if (lost) note = "You keep your coins. Build stronger and try again.";
+    if (lost) note = "You keep your coins and everything you built. Shop, then try again.";
     if (!lost) {
       hev("wave", { stars, power: roundStats.power, level: G.level, wave: G.wave });
       G.round++; G.lvl.stars.push(stars);
@@ -1535,10 +1536,27 @@
     if (!lost) { FX.confetti(goal && goal.pass ? 120 : stars === 3 ? 70 : 35); S[goal && goal.pass ? "fanfare" : "cheer"](); }
     const daily = SD.Hook.daily(), dl = daily && { text: daily.text, n: Math.min(G.daily.n, daily.n), of: daily.n, done: G.daily.done, coins: SD.Hook.DAILY_COINS };
     setTimeout(() => SD.UI.summary({ title: title || (lost ? "They got in!" : levelName() + ", Wave " + (G.level > 5 ? G.wave - 1 : G.wave === 1 ? SG.WAVES_PER_LEVEL : G.wave - 1) + " held!"), lost, stars, lines, note, goal, daily: dl }, () => {
-      if (lost) { const sn = JSON.parse(snapshot); slots = sn.slots; cats = sn.cats; yard = sn.yard; decoys = sn.decoys; spikes = sn.spikes || []; kept = sn.kept || []; startBuild(true); return; }
+      if (lost) { afterLoss(); save(); }
       phase = "shop";
-      SD.UI.shop(G, () => startBuild(false));
+      SD.UI.shop(G, () => startBuild(lost));
     }), 700);
+  }
+  // A lost wave: what you had before the raid comes back as it was, and everything placed this try stays
+  // (towers keep their new levels; what broke this try is gone). Then the store, and the same wave again.
+  function afterLoss() {
+    const sn = JSON.parse(snapshot), mine = o => o && o.at === tryId;
+    sn.slots.forEach((o, i) => {
+      const s = slots[i], fresh = s.layers.filter(mine);
+      o.post = mine(s.post) ? s.post : o.post;
+      o.layers = o.layers.concat(fresh);
+      // a full gap keeps its three strongest walls (a wall swapped out this try stays out)
+      while (o.layers.length > 3) { const old = o.layers.filter(L => !mine(L)); const w = old.reduce((a, b) => (b.hp < a.hp ? b : a)); o.layers.splice(o.layers.indexOf(w), 1); }
+      for (const L of o.layers.slice(1)) if (L.braced) { L.braced = false; L.max /= 1.5; L.hp = Math.min(L.hp, L.max); }
+      if (o.post && o.layers[0]) brace(o.layers[0]);
+    });
+    slots = sn.slots;
+    decoys = sn.decoys.filter(d => !decoys.some(n => mine(n) && n.slot === d.slot)).concat(decoys.filter(mine));
+    spikes = (sn.spikes || []).filter(k => !spikes.some(n => mine(n) && n.spot === k.spot)).concat(spikes.filter(mine));
   }
 
   // ---------- Guide arrow ----------
