@@ -241,8 +241,9 @@
   const recipeOpen = id => SD.RECIPES[id].round <= G.level && Object.keys(SD.RECIPES[id].parts || {}).every(c => owned(CODE_ST[c]));
 
   // Two players: more raiders (the lumber rack never runs out)
+  // two players build faster (two pairs of hands), so they get 50% more enemies
   function twoCfg(c) {
-    const e = {}; for (const t in c.enemies) e[t] = Math.ceil(c.enemies[t] * 1.3);
+    const e = {}; for (const t in c.enemies) e[t] = Math.ceil(c.enemies[t] * 1.5);
     return Object.assign({}, c, { enemies: e });
   }
   function startBuild(retry) {
