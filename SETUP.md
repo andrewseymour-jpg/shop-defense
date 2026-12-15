@@ -6,6 +6,14 @@ For a class on Chromebooks, connect it to a free Supabase project (about 10 minu
 
 ## 1. Make the Supabase project
 
+The game is set up for the school's shared Supabase project (the one Fundy Road Garage and
+Blomidon Millworks use). Their tables are named `frg_...` and `acm_...` and Shop Defense's are
+`sd_...`, so the games never touch each other's data. One project for every game also keeps you
+under the free plan's limit of two active projects. To use it, skip steps 1, 3 and 4 below: just
+run `supabase/schema.sql` in that project (step 2), check Realtime (see the end of this file), and
+make your class again on the teacher page (classes in an old project don't move across).
+
+
 1. Go to supabase.com, sign in and make a **New project** (the free plan is fine).
    Pick a region near your school.
 2. In the project, open **SQL Editor**, click **New query**, paste all of
