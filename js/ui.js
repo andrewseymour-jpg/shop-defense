@@ -427,7 +427,7 @@
           <button class="big alt" id="tGfx" title="Lite runs faster on slow computers">Graphics: ${SD.Gfx.lite ? "Lite" : "Full"}</button>
         </div>
         ${fsBtn("tFull")}
-        <div class="tFoot">Teacher? <a href="teacher.html">Open the teacher page</a></div>`;
+        <div class="tFoot">Teacher? <a href="teacher.html">Open the teacher page</a> · <a href="demo.html">Try the demo</a></div>`;
       [["tOne", "one"], ["tQuick", "online"]].forEach(([id, k]) => $(id).insertBefore(pics[k](), $(id).querySelector("b")));
       $("tOne").onclick = () => play("career");
       $("tQuick").onclick = () => { quick = true; SD.FX.S.tick(); render(); };
